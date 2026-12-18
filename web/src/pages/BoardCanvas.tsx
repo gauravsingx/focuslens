@@ -571,6 +571,10 @@ export default function BoardCanvas() {
         {/* the selected item's own toolbar */}
         {selected && (
           <div
+            // This toolbar lives inside the canvas surface, so without this the
+            // pointerdown bubbles to the surface, which clears the selection and
+            // unmounts the toolbar before the click can land on a button.
+            onPointerDown={(event) => event.stopPropagation()}
             className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 flex-wrap items-center
                        gap-1 rounded-full border border-line bg-card px-2 py-1.5 shadow-popover"
           >
@@ -744,7 +748,11 @@ function CanvasItem({
         <button
           type="button"
           aria-label="Resize"
-          onPointerDown={onResizePointerDown}
+          // Stops the drag-to-move gesture starting underneath the handle.
+          onPointerDown={(event) => {
+            event.stopPropagation()
+            onResizePointerDown(event)
+          }}
           className="absolute -bottom-1.5 -right-1.5 h-4 w-4 cursor-nwse-resize rounded-full
                      border-2 border-white bg-accent"
         />
