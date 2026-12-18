@@ -7,7 +7,7 @@ find out, because nothing you use measures the gap. FocusLens runs focus session
 your tasks, asks one five-second question afterwards, and turns the answers into plain
 sentences: *"Coding tasks took 1.46x longer than you planned."*
 
-> **Live demo:** _deploy URL goes here_ — press **Try demo** for an account seeded with
+> **Live demo:** <https://focuslens-two.vercel.app> — press **Try demo** for an account seeded with
 > four weeks of realistic history.
 > Demo credentials: `demo@focuslens.app` / `demo-focus-2024`
 
@@ -456,5 +456,31 @@ JWT (python-jose) with bcrypt password hashing, APScheduler.
 **Frontend** — React 18, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query,
 Chart.js via react-chartjs-2, lucide-react icons.
 
-**Infrastructure** — Docker Compose (api, db, web), GitHub Actions, deployable with the
-frontend on Vercel and the API plus Postgres on Render or Railway.
+**Infrastructure** — Docker Compose (api, db, web) for local work, GitHub Actions for
+CI, and two Vercel projects in production: `web/` as a static Vite build and `api/` on
+Vercel's Python runtime, with Postgres on Neon.
+
+### Deploying your own copy
+
+Both Vercel projects build from this one repository, each with its own root directory:
+
+| Project | Root directory | Framework |
+| --- | --- | --- |
+| web | `web` | Vite |
+| api | `api` | FastAPI (Python 3.12) |
+
+The API reads its configuration from the environment, so set these on the api project:
+
+| Variable | Notes |
+| --- | --- |
+| `DATABASE_URL` | Injected by the Neon integration. Any `postgresql://` URL works — the app rewrites the scheme to psycopg 3 itself. |
+| `SECRET_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `CORS_ORIGINS` | The web project's URL, exactly, with no trailing slash. |
+| `GOOGLE_CLIENT_ID` | Optional. Leave blank to hide the Google button. |
+| `RUN_SCHEDULER` | `false` — serverless functions are frozen between requests, so the weekly-report scheduler cannot run in-process there. |
+
+Set `VITE_API_URL` on the web project to the api project's URL. Vite reads it at build
+time, so changing it needs a redeploy, not just a restart.
+
+Migrations do not run on deploy. Point Alembic at the unpooled connection string and
+run `alembic upgrade head` once against the hosted database before first use.
