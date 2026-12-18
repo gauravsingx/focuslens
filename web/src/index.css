@@ -351,6 +351,15 @@
     opacity: 1;
   }
 
+  /* The title and body are borderless by design: the note sheet is meant to
+     read as paper, and the global focus ring draws a box around the whole
+     sheet the moment you click into it. A caret already shows where focus is
+     in a text field, so suppressing the ring here costs no accessibility —
+     every other control on the page keeps its ring. */
+  .fl-note-surface :is(input, textarea):focus-visible {
+    @apply ring-0 ring-offset-0;
+  }
+
   .fl-note-surface select option {
     /* Some browsers draw the dropdown list on the page background, so give the
        options their own colours instead of inheriting the tinted surface. */
