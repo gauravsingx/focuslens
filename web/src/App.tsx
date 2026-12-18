@@ -42,10 +42,14 @@ function RedirectIfSignedIn({ children }: { children: ReactNode }) {
 
 /** Today, wired to the shared focus session. */
 function TodayRoute() {
-  const { activeTaskId, startFocusOn } = useFocus()
+  const { activeTaskId, startFocusOn, openPanel } = useFocus()
   return (
-    <AppShell title="Today">
-      <TodayPage activeTaskId={activeTaskId} onStartFocus={startFocusOn} />
+    <AppShell title="Today" wide>
+      <TodayPage
+        activeTaskId={activeTaskId}
+        onStartFocus={startFocusOn}
+        onOpenTimer={openPanel}
+      />
     </AppShell>
   )
 }
@@ -101,7 +105,7 @@ export default function App() {
         path="/notes"
         element={
           <RequireAuth>
-            <AppShell title="Notes">
+            <AppShell title="Notes" wide>
               <NotesPage />
             </AppShell>
           </RequireAuth>

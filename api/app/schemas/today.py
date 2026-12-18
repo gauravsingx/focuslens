@@ -10,9 +10,22 @@ from app.schemas.tasks import TaskResponse
 
 class TodaySummary(BaseModel):
     due_today: int
+    overdue: int
+    in_progress: int
     done_today: int
     focus_minutes_today: int
     focus_label: str
+
+
+class FocusDay(BaseModel):
+    """One day of the current week, for the strip on the Today screen."""
+
+    date: date
+    # Monday is 1, matching ISO weekday numbering used elsewhere.
+    weekday: int
+    initial: str
+    minutes: int
+    is_today: bool
 
 
 class RealityCheck(BaseModel):
@@ -38,6 +51,7 @@ class TodayResponse(BaseModel):
     greeting: str
     name: str
     summary: TodaySummary
+    focus_week: list[FocusDay]
     sections: list[TodaySection]
     reality_check: RealityCheck
     active_task_id: str | None = None

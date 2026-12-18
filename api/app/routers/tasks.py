@@ -129,17 +129,30 @@ def quick_add(payload: QuickAddRequest, current_user: CurrentUser, db: DbSession
             detail="That line has no task title -- add some words describing the task.",
         )
 
-    project = (
-        find_or_create_project(parsed.project_name, current_user.id, db)
-        if parsed.project_name
-        else None
-    )
+    if parsed.project_name:
+        project_id = find_or_create_project(parsed.project_name, current_user.id, db).id
+    elif payload.project_id is not None:
+        # Never trust a project id from the client: resolve it inside this
+        # user's rows, so another user's project is simply not found.
+        project_id = db.scalar(
+            select(Project.id).where(
+                Project.id == payload.project_id, Project.user_id == current_user.id
+            )
+        )
+        if project_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Project not found."
+            )
+    else:
+        project_id = None
+
     task = Task(
         user_id=current_user.id,
-        project_id=project.id if project else None,
+        project_id=project_id,
         title=parsed.title,
-        estimate_minutes=parsed.estimate_minutes,
-        due_date=parsed.due_date,
+        # A typed token wins; the picker only fills a gap.
+        estimate_minutes=parsed.estimate_minutes or payload.estimate_minutes,
+        due_date=parsed.due_date or payload.due_date,
     )
     db.add(task)
     db.commit()

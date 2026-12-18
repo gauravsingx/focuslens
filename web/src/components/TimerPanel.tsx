@@ -118,7 +118,7 @@ export function TimerPanel({
         type="button"
         aria-label="Close the focus timer"
         onClick={onClose}
-        className="fixed inset-0 z-40 bg-ink/20 lg:hidden"
+        className="fixed inset-0 z-40 bg-scrim/50 lg:hidden"
       />
 
       <section

@@ -32,6 +32,8 @@ export interface Note {
   title: string
   body: string
   pinned: boolean
+  /** A key from noteThemes.ts; unknown values fall back to 'plain'. */
+  theme: string
   created_at: string
   updated_at: string
   project: Project | null
@@ -50,9 +52,21 @@ export interface Task {
 
 export interface TodaySummary {
   due_today: number
+  overdue: number
+  in_progress: number
   done_today: number
   focus_minutes_today: number
   focus_label: string
+}
+
+/** One day of the current week, for the focus strip on Today. */
+export interface FocusDay {
+  date: string
+  /** Monday is 1. */
+  weekday: number
+  initial: string
+  minutes: number
+  is_today: boolean
 }
 
 export interface RealityCheck {
@@ -76,6 +90,7 @@ export interface TodayResponse {
   greeting: string
   name: string
   summary: TodaySummary
+  focus_week: FocusDay[]
   sections: TodaySection[]
   reality_check: RealityCheck
   active_task_id: string | null

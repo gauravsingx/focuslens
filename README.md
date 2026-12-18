@@ -38,6 +38,8 @@ sentences: *"Coding tasks took 1.46x longer than you planned."*
 | **Learn** | Best-hours heatmap, estimate accuracy per project, top distractions, and which sound actually helps. |
 | **Reality check** | Compares today's planned minutes against what you really manage on this weekday, and offers to move the overflow to tomorrow. |
 | **Weekly report** | Generated every Sunday night: three to five sentences about the week, built from rules, not adjectives. |
+| **Write it down** | Notes live beside the work: filed under a project, searchable, pinnable, autosaving, with a choice of backgrounds. |
+| **Light or dark** | One switch in the top bar. It follows the system by default and remembers an explicit choice. |
 
 ---
 
@@ -381,6 +383,16 @@ FocusLens/
 
 - **The design system lives in `tailwind.config.js`**, not scattered hex literals. Screens
   say `bg-card text-ink-soft`, so the palette is changed in one place.
+- **Light and dark are one token swap.** Every colour is a CSS variable holding an RGB
+  triple, so Tailwind's opacity modifiers still work (`bg-ink/25` compiles to
+  `rgb(var(--ink) / 0.25)`). Switching theme rewrites one block of variables; no component
+  names a colour or knows which theme is on. Dark is a deliberate set of steps, not an
+  inverted light palette — on a dark surface depth comes from a lit top edge rather than a
+  drop shadow, which would otherwise read as mud.
+- **No flash of the wrong theme.** A nine-line inline script in `index.html` sets
+  `data-theme` before first paint; `lib/theme.tsx` owns the choice from then on.
+- **The week strip on Today is real data**, not seven decorative letters — completed focus
+  minutes per day, bucketed in the user's own timezone.
 - **Charts are captioned with their finding.** A chart titled *"Estimate accuracy"* makes the
   reader do the work; *"Coding tasks took 1.46x longer than you planned"* does not.
 - **Every chart has a table view.** The categorical palette's contrast against white is
@@ -393,6 +405,9 @@ FocusLens/
   passes adjacent-pair CVD separation.
 - **44px minimum touch targets, visible keyboard focus rings**, `aria-pressed` on every
   toggle chip, and `aria-live` on the heatmap readout.
+- **Every note background carries its own ink**, because a tinted surface needs its own
+  contrast; all of them clear 4.5:1 for body text. The default background is the exception
+  — it points at the app's own tokens, so it follows light and dark with everything else.
 - **Errors say what to do.** `"That line has no task title — add some words describing the
   task."` rather than `400 Bad Request`.
 - Login returns the same message for an unknown email and a wrong password, so the endpoint

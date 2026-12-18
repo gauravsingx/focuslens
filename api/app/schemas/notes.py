@@ -6,6 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.models import NOTE_THEMES
 from app.schemas.projects import ProjectResponse
 
 MAX_BODY = 20_000
@@ -15,16 +16,28 @@ def _clean(value: str) -> str:
     return value.strip()
 
 
+def _known_theme(value: str) -> str:
+    if value not in NOTE_THEMES:
+        raise ValueError(f"Theme must be one of: {', '.join(NOTE_THEMES)}.")
+    return value
+
+
 class NoteCreate(BaseModel):
     title: str = Field(default="", max_length=200)
     body: str = Field(default="", max_length=MAX_BODY)
     project_id: uuid.UUID | None = None
     pinned: bool = False
+    theme: str = "plain"
 
     @field_validator("title", "body")
     @classmethod
     def strip_text(cls, value: str) -> str:
         return _clean(value)
+
+    @field_validator("theme")
+    @classmethod
+    def known_theme(cls, value: str) -> str:
+        return _known_theme(value)
 
 
 class NoteUpdate(BaseModel):
@@ -36,11 +49,17 @@ class NoteUpdate(BaseModel):
     # distinguishes "not sent" from "sent as null" via exclude_unset.
     project_id: uuid.UUID | None = None
     pinned: bool | None = None
+    theme: str | None = None
 
     @field_validator("title", "body")
     @classmethod
     def strip_text(cls, value: str | None) -> str | None:
         return None if value is None else _clean(value)
+
+    @field_validator("theme")
+    @classmethod
+    def known_theme(cls, value: str | None) -> str | None:
+        return None if value is None else _known_theme(value)
 
 
 class NoteResponse(BaseModel):
@@ -50,6 +69,7 @@ class NoteResponse(BaseModel):
     title: str
     body: str
     pinned: bool
+    theme: str
     created_at: datetime
     updated_at: datetime
     project: ProjectResponse | None = None

@@ -3,9 +3,13 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 
+import { ListTodo } from 'lucide-react'
+
 import { EmptyState, ErrorState, LoadingRows } from '@/components/AppShell'
 import { ProjectDot } from '@/components/Chips'
+import { ProjectNotes } from '@/components/ProjectNotes'
 import { QuickAdd } from '@/components/QuickAdd'
+import type { QuickAddPayload } from '@/components/QuickAdd'
 import { TaskCard } from '@/components/TaskCard'
 import { apiRequest } from '@/lib/api'
 import type { Project, Task, TaskStatus } from '@/lib/types'
@@ -51,8 +55,8 @@ export default function Tasks({ activeTaskId, onStartFocus }: TasksProps) {
   }
 
   const quickAdd = useMutation({
-    mutationFn: (text: string) =>
-      apiRequest<Task>('/tasks/quick-add', { method: 'POST', body: { text } }),
+    mutationFn: (payload: QuickAddPayload) =>
+      apiRequest<Task>('/tasks/quick-add', { method: 'POST', body: payload }),
     onSuccess: invalidate,
   })
 
@@ -71,8 +75,10 @@ export default function Tasks({ activeTaskId, onStartFocus }: TasksProps) {
     <div className="flex flex-col gap-5">
       <QuickAdd
         pending={quickAdd.isPending}
-        onAdd={async (text) => {
-          await quickAdd.mutateAsync(text)
+        projects={projects}
+        defaultProjectId={projectId}
+        onAdd={async (payload) => {
+          await quickAdd.mutateAsync(payload)
         }}
       />
 
@@ -116,6 +122,13 @@ export default function Tasks({ activeTaskId, onStartFocus }: TasksProps) {
         )}
       </div>
 
+      {activeProject && (
+        <h2 className="-mb-1 flex items-center gap-2 px-1 text-sm font-semibold text-ink">
+          <ListTodo className="h-4 w-4 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+          Tasks in {activeProject.name}
+        </h2>
+      )}
+
       {tasksQuery.isLoading ? (
         <LoadingRows rows={4} />
       ) : tasksQuery.isError ? (
@@ -143,6 +156,14 @@ export default function Tasks({ activeTaskId, onStartFocus }: TasksProps) {
             />
           ))}
         </ul>
+      )}
+
+      {/* Everything in a project, not only its tasks. Without this, a note
+          written under Admin was invisible from the Admin view. */}
+      {activeProject && (
+        <div className="mt-2 border-t border-line pt-5">
+          <ProjectNotes project={activeProject} />
+        </div>
       )}
     </div>
   )

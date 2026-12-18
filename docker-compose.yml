@@ -26,6 +26,13 @@ services:
       DEMO_PASSWORD: ${DEMO_PASSWORD:-demo-focus-2024}
       RUN_SCHEDULER: ${RUN_SCHEDULER:-true}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # Filesystem events do not cross a Docker bind mount on Windows or macOS,
+      # so the reloader polls instead. Without this it never fires and the
+      # container quietly keeps serving the code it started with.
+      WATCHFILES_FORCE_POLLING: "true"
+    # Entrypoint appends these to uvicorn, so the image itself stays
+    # production-shaped and only this development stack reloads.
+    command: ["./entrypoint.sh", "--reload", "--reload-dir", "/app/app"]
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:

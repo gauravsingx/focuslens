@@ -47,6 +47,9 @@ def list_notes(
     current_user: CurrentUser,
     db: DbSession,
     project_id: uuid.UUID | None = Query(default=None),
+    unfiled: bool = Query(
+        default=False, description="Only notes with no project. Ignored if project_id is set."
+    ),
     search: str | None = Query(default=None, max_length=200),
 ) -> list[Note]:
     """Pinned notes first, then the most recently edited."""
@@ -57,6 +60,8 @@ def list_notes(
     )
     if project_id is not None:
         query = query.where(Note.project_id == project_id)
+    elif unfiled:
+        query = query.where(Note.project_id.is_(None))
     if search:
         term = f"%{search.strip()}%"
         query = query.where(or_(Note.title.ilike(term), Note.body.ilike(term)))
@@ -79,6 +84,7 @@ def create_note(payload: NoteCreate, current_user: CurrentUser, db: DbSession) -
         body=payload.body,
         project_id=payload.project_id,
         pinned=payload.pinned,
+        theme=payload.theme,
     )
     db.add(note)
     db.commit()

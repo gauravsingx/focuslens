@@ -176,7 +176,10 @@ export default function Login({ mode }: { mode: Mode }) {
         </form>
 
         <p
-          className="fl-rise mt-6 text-center text-[13.5px] text-onsky-muted"
+          /* Sits below the sky's fade, on the page itself, so it wears the
+             theme's ink rather than the fixed on-sky ink — otherwise it is
+             near-black text on a near-black page in dark mode. */
+          className="fl-rise mt-6 text-center text-[13.5px] text-ink-muted"
           style={{ '--d': '0.3s' } as React.CSSProperties}
         >
           No credit card · Your data stays yours · Export to CSV any time

@@ -36,6 +36,9 @@ SESSION_STATUSES = ("active", "paused", "completed", "stopped")
 FINISHED_VALUES = ("yes", "partly", "no")
 DISTRACTIONS = ("nothing", "phone", "people", "noise", "tiredness")
 SOUNDS = ("off", "rain", "brown_noise", "lofi", "waves", "cafe")
+# Note backgrounds. Stored as a key rather than colours so the look can be
+# retuned in CSS without a migration, and so a note reads the same on any client.
+NOTE_THEMES = ("plain", "nature", "cozy", "ocean", "dusk", "paper")
 
 
 def _uuid_pk() -> Mapped[uuid.UUID]:
@@ -113,6 +116,7 @@ class Note(Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
     pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    theme: Mapped[str] = mapped_column(String(16), nullable=False, server_default="plain")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -126,6 +130,10 @@ class Note(Base):
     __table_args__ = (
         # The list is "pinned first, newest first", scoped to one user.
         Index("ix_notes_user_updated", "user_id", "updated_at"),
+        CheckConstraint(
+            "theme IN ('plain', 'nature', 'cozy', 'ocean', 'dusk', 'paper')",
+            name="ck_notes_theme",
+        ),
     )
 
 

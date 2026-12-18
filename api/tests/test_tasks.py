@@ -140,3 +140,82 @@ def test_today_groups_tasks_into_sections(
     assert body["greeting"] in {"morning", "afternoon", "evening"}
     # With no history there is no capacity to compare against.
     assert body["reality_check"]["over_capacity"] is False
+
+
+# --- the quick-add pickers -------------------------------------------------
+#
+# The form below the quick-add box sends project/estimate/due as *defaults*.
+# They fill in what the typed line did not say, and never override it.
+
+
+def test_quick_add_pickers_fill_in_what_the_line_omits(
+    client: TestClient, auth_headers
+) -> None:
+    project = client.get("/api/projects", headers=auth_headers).json()[0]
+    response = client.post(
+        "/api/tasks/quick-add",
+        json={
+            "text": "Write the brief",
+            "project_id": project["id"],
+            "estimate_minutes": 45,
+            "due_date": "2026-03-01",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201
+    task = response.json()
+    assert task["title"] == "Write the brief"
+    assert task["project"]["id"] == project["id"]
+    assert task["estimate_minutes"] == 45
+    assert task["due_date"] == "2026-03-01"
+
+
+def test_a_typed_token_beats_the_picker(client: TestClient, auth_headers) -> None:
+    project = client.get("/api/projects", headers=auth_headers).json()[0]
+    response = client.post(
+        "/api/tasks/quick-add",
+        json={
+            "text": "Write the brief ~90m !2026-03-02 #typed",
+            "project_id": project["id"],
+            "estimate_minutes": 45,
+            "due_date": "2026-03-01",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201
+    task = response.json()
+    assert task["estimate_minutes"] == 90
+    assert task["due_date"] == "2026-03-02"
+    assert task["project"]["name"] == "typed"
+
+
+def test_quick_add_refuses_someone_elses_project(client: TestClient, auth_headers) -> None:
+    client.post(
+        "/api/auth/signup",
+        json={"email": "picker@example.com", "password": "pickerpass123", "name": "Picker"},
+    )
+    token = client.post(
+        "/api/auth/login", json={"email": "picker@example.com", "password": "pickerpass123"}
+    ).json()["access_token"]
+    their_project = client.get(
+        "/api/projects", headers={"Authorization": f"Bearer {token}"}
+    ).json()[0]["id"]
+
+    response = client.post(
+        "/api/tasks/quick-add",
+        json={"text": "Sneak in", "project_id": their_project},
+        headers=auth_headers,
+    )
+    assert response.status_code == 404
+    assert client.get("/api/tasks", headers=auth_headers).json() == []
+
+
+def test_quick_add_still_works_with_no_pickers(client: TestClient, auth_headers) -> None:
+    response = client.post(
+        "/api/tasks/quick-add", json={"text": "Just a task"}, headers=auth_headers
+    )
+    assert response.status_code == 201
+    task = response.json()
+    assert task["project"] is None
+    assert task["estimate_minutes"] is None
+    assert task["due_date"] is None

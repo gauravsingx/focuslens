@@ -8,32 +8,41 @@ export default {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
-        page: '#FAFAFC',
-        card: '#FFFFFF',
-        well: '#F1F2F8',
+        // Each of these is a CSS variable defined in index.css, written as an
+        // RGB triple so Tailwind's opacity modifiers keep working
+        // (bg-ink/25 -> rgb(var(--ink) / 0.25)). Switching the variable block
+        // switches the whole app between light and dark.
+        page: 'rgb(var(--page) / <alpha-value>)',
+        card: 'rgb(var(--card) / <alpha-value>)',
+        well: 'rgb(var(--well) / <alpha-value>)',
+        side: 'rgb(var(--side) / <alpha-value>)',
+        hover: 'rgb(var(--hover) / <alpha-value>)',
         line: {
-          DEFAULT: '#ECEEF3',
-          strong: '#E5E7EB',
+          DEFAULT: 'rgb(var(--line) / <alpha-value>)',
+          strong: 'rgb(var(--line-strong) / <alpha-value>)',
         },
         ink: {
-          DEFAULT: '#131425',
-          soft: '#4B4F68',
-          muted: '#62677F',
-          faint: '#8A8FA8',
+          DEFAULT: 'rgb(var(--ink) / <alpha-value>)',
+          soft: 'rgb(var(--ink-soft) / <alpha-value>)',
+          muted: 'rgb(var(--ink-muted) / <alpha-value>)',
+          faint: 'rgb(var(--ink-faint) / <alpha-value>)',
         },
         accent: {
-          DEFAULT: '#3B55F0',
-          hover: '#3044D4',
-          text: '#2F43D0',
-          wash: '#E2E9FF',
+          DEFAULT: 'rgb(var(--accent) / <alpha-value>)',
+          hover: 'rgb(var(--accent-hover) / <alpha-value>)',
+          text: 'rgb(var(--accent-text) / <alpha-value>)',
+          wash: 'rgb(var(--accent-wash) / <alpha-value>)',
         },
-        // The app mark: a sprout on a warm cream tile.
+        // The scrim behind a dialog: near-black in dark, ink in light.
+        scrim: 'rgb(var(--scrim) / <alpha-value>)',
+        // The app mark: a sprout on a warm cream tile. Fixed in both themes,
+        // because it is a logo rather than part of the interface.
         seed: {
           bg: '#F3F0E6',
           leaf: '#4E7A5A',
           sprout: '#7FA886',
         },
-        // The sign-in sky, top to bottom.
+        // The sign-in sky, top to bottom. Always the daylight version.
         sky: {
           top: '#4A90F5',
           mid: '#8CBEFA',
@@ -48,14 +57,32 @@ export default {
           muted: '#3B4163',
         },
         // Status labels
-        progress: { bg: '#ECE5FF', fg: '#5B2FD6' },
-        pending: { bg: '#EEF0F6', fg: '#474B63' },
-        done: { bg: '#DBF7EA', fg: '#0C7348' },
+        progress: {
+          bg: 'rgb(var(--progress-bg) / <alpha-value>)',
+          fg: 'rgb(var(--progress-fg) / <alpha-value>)',
+        },
+        pending: {
+          bg: 'rgb(var(--pending-bg) / <alpha-value>)',
+          fg: 'rgb(var(--pending-fg) / <alpha-value>)',
+        },
+        done: {
+          bg: 'rgb(var(--done-bg) / <alpha-value>)',
+          fg: 'rgb(var(--done-fg) / <alpha-value>)',
+        },
         // Date labels
-        datechip: { bg: '#FFF2CC', fg: '#8A5600' },
-        overdue: { bg: '#FFE2EC', fg: '#C41D4F' },
-        // Reality-check bar
-        reality: { bg: '#FFF2CC', fg: '#8A5600' },
+        datechip: {
+          bg: 'rgb(var(--datechip-bg) / <alpha-value>)',
+          fg: 'rgb(var(--datechip-fg) / <alpha-value>)',
+        },
+        overdue: {
+          bg: 'rgb(var(--overdue-bg) / <alpha-value>)',
+          fg: 'rgb(var(--overdue-fg) / <alpha-value>)',
+        },
+        // Reality-check bar shares the date-chip amber.
+        reality: {
+          bg: 'rgb(var(--datechip-bg) / <alpha-value>)',
+          fg: 'rgb(var(--datechip-fg) / <alpha-value>)',
+        },
       },
       borderRadius: {
         card: '26px',
@@ -64,16 +91,16 @@ export default {
         control: '14px',
       },
       boxShadow: {
-        card: '0 1px 2px rgba(19,20,37,0.04), 0 18px 40px -28px rgba(19,20,37,0.28)',
+        card: 'var(--shadow-card)',
         frame:
           '0 0 0 1px rgba(19,20,37,0.06), 0 2px 6px rgba(19,20,37,0.04), 0 60px 120px -50px rgba(38,51,184,0.5)',
-        popover: '0 16px 40px rgba(19, 20, 37, 0.16)',
+        popover: 'var(--shadow-popover)',
         // The raised blue pill: a lit top edge plus a coloured ground shadow.
         brand:
           'inset 0 1px rgba(255,255,255,0.28), inset 0 0 0 1px rgba(255,255,255,0.06), 0 10px 24px -10px rgba(59,85,240,0.70)',
         'brand-hover':
           'inset 0 1px rgba(255,255,255,0.30), 0 14px 30px -10px rgba(59,85,240,0.85)',
-        ghost: 'inset 0 0 0 1px rgba(19,20,37,0.14), 0 1px 2px rgba(19,20,37,0.04)',
+        ghost: 'var(--shadow-ghost)',
       },
       backgroundImage: {
         // The app mark and the primary button share one cobalt ramp.

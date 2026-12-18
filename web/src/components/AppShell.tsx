@@ -10,7 +10,16 @@ import { TopBar } from '@/components/TopBar'
 import { useAuth } from '@/lib/auth'
 import { useFocus } from '@/lib/focusContext'
 
-export function AppShell({ title, children }: { title: string; children: ReactNode }) {
+export function AppShell({
+  title,
+  children,
+  /** Two-column screens such as Notes need more room than a reading column. */
+  wide = false,
+}: {
+  title: string
+  children: ReactNode
+  wide?: boolean
+}) {
   const [menuOpen, setMenuOpen] = useState(false)
   const { user } = useAuth()
   const {
@@ -39,7 +48,11 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
           timerSlot={<TimerPill controller={controller} onOpen={openPanel} />}
         />
 
-        <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6">
+        <main
+          className={`mx-auto w-full flex-1 px-4 py-6 sm:px-6 ${
+            wide ? 'max-w-6xl' : 'max-w-3xl'
+          }`}
+        >
           {showCheckIn && session && (
             <div className="mb-6">
               <CheckInCard
@@ -73,7 +86,16 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
 
 /** Consistent empty state for a section with nothing in it. */
 export function EmptyState({ message }: { message: string }) {
-  return <div className="fl-card px-4 py-8 text-center text-sm text-ink-muted">{message}</div>
+  // Dashed rather than solid: an empty slot should read as "room for
+  // something", not as a card that happens to have nothing in it.
+  return (
+    <div
+      className="rounded-frame border border-dashed border-line-strong px-4 py-8
+                 text-center text-sm text-ink-muted"
+    >
+      {message}
+    </div>
+  )
 }
 
 /** Consistent error state with a retry affordance. */

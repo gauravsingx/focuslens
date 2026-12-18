@@ -34,9 +34,18 @@ class TaskCreate(BaseModel):
 
 
 class QuickAddRequest(BaseModel):
-    """One free-text line, parsed server-side so every client behaves the same."""
+    """One free-text line, parsed server-side so every client behaves the same.
+
+    The three optional fields are *defaults*, not overrides: they fill in what
+    the line did not say. That lets a form offer a project, due date and
+    estimate picker while the typed tokens still win, and keeps the parser in
+    one place instead of being reimplemented in each client.
+    """
 
     text: str = Field(min_length=1, max_length=400)
+    project_id: uuid.UUID | None = None
+    estimate_minutes: int | None = Field(default=None, ge=1, le=24 * 60)
+    due_date: date | None = None
 
 
 class TaskUpdate(BaseModel):

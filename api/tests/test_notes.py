@@ -132,3 +132,78 @@ def test_a_note_cannot_point_at_someone_elses_project(client: TestClient, auth_h
 def test_notes_require_a_token(client: TestClient) -> None:
     assert client.get("/api/notes").status_code in (401, 403)
     assert client.post("/api/notes", json={"title": "x"}).status_code in (401, 403)
+
+
+# --- backgrounds -----------------------------------------------------------
+
+
+def test_a_new_note_is_plain_by_default(client: TestClient, auth_headers) -> None:
+    note = client.post("/api/notes", json={"title": "Plain"}, headers=auth_headers).json()
+    assert note["theme"] == "plain"
+
+
+def test_a_note_can_be_given_a_background(client: TestClient, auth_headers) -> None:
+    created = client.post(
+        "/api/notes", json={"title": "Calm", "theme": "nature"}, headers=auth_headers
+    )
+    assert created.status_code == 201
+    assert created.json()["theme"] == "nature"
+
+    changed = client.patch(
+        f"/api/notes/{created.json()['id']}", json={"theme": "cozy"}, headers=auth_headers
+    )
+    assert changed.status_code == 200
+    assert changed.json()["theme"] == "cozy"
+    assert changed.json()["title"] == "Calm", "changing the style leaves the text alone"
+
+
+def test_an_unknown_background_is_refused(client: TestClient, auth_headers) -> None:
+    created = client.post(
+        "/api/notes", json={"title": "Nope", "theme": "neon"}, headers=auth_headers
+    )
+    assert created.status_code == 422
+
+    note = client.post("/api/notes", json={"title": "Fine"}, headers=auth_headers).json()
+    patched = client.patch(
+        f"/api/notes/{note['id']}", json={"theme": "neon"}, headers=auth_headers
+    )
+    assert patched.status_code == 422
+    assert patched.json()["detail"][0]["msg"].endswith("paper.")
+
+
+# --- filtering by project --------------------------------------------------
+
+
+def test_notes_can_be_listed_for_one_project(client: TestClient, auth_headers) -> None:
+    project = _project_id(client, auth_headers)
+    client.post(
+        "/api/notes",
+        json={"title": "Filed", "project_id": project},
+        headers=auth_headers,
+    )
+    client.post("/api/notes", json={"title": "Loose"}, headers=auth_headers)
+
+    in_project = client.get(
+        f"/api/notes?project_id={project}", headers=auth_headers
+    ).json()
+    assert [n["title"] for n in in_project] == ["Filed"]
+
+    unfiled = client.get("/api/notes?unfiled=true", headers=auth_headers).json()
+    assert [n["title"] for n in unfiled] == ["Loose"]
+
+    everything = client.get("/api/notes", headers=auth_headers).json()
+    assert {n["title"] for n in everything} == {"Filed", "Loose"}
+
+
+def test_project_id_wins_over_unfiled(client: TestClient, auth_headers) -> None:
+    """Both set is not a contradiction worth a 422; the explicit project wins."""
+    project = _project_id(client, auth_headers)
+    client.post(
+        "/api/notes", json={"title": "Filed", "project_id": project}, headers=auth_headers
+    )
+    client.post("/api/notes", json={"title": "Loose"}, headers=auth_headers)
+
+    listed = client.get(
+        f"/api/notes?project_id={project}&unfiled=true", headers=auth_headers
+    ).json()
+    assert [n["title"] for n in listed] == ["Filed"]

@@ -3,17 +3,26 @@
  * Edits save on a short debounce rather than behind a Save button, so a note
  * is never lost by navigating away. The list reorders only on reload, so a
  * note does not jump out from under the cursor while it is being typed in.
+ *
+ * The project filter comes from the URL (`/notes?project=<id>`), so the
+ * sidebar can link straight into one project's notes and the view is
+ * shareable and survives a reload. A note created while a project is in view
+ * is filed under that project, which is what "add a note in Admin" means.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { Check, Palette, Pin, PinOff, Plus, Search, Trash2, X } from 'lucide-react'
 
 import { ProjectDot } from '@/components/Chips'
 import { apiRequest } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { NOTE_THEMES, noteTheme } from '@/lib/noteThemes'
 import type { Note, Project } from '@/lib/types'
 
 const SAVE_AFTER_MS = 700
+/** The value the project filter uses for "notes with no project". */
+const UNFILED = 'none'
 
 function previewOf(note: Note): string {
   const text = note.body.replace(/\s+/g, ' ').trim()
@@ -29,25 +38,43 @@ function editedLabel(iso: string): string {
     : when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
+function countWords(text: string): number {
+  const trimmed = text.trim()
+  return trimmed ? trimmed.split(/\s+/).length : 0
+}
+
 export default function Notes() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState<{ title: string; body: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [themeOpen, setThemeOpen] = useState(false)
   const saveTimer = useRef<number | null>(null)
 
-  const { data: notes = [], isLoading } = useQuery({
-    queryKey: ['notes', search],
-    queryFn: () =>
-      apiRequest<Note[]>(`/notes${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''}`),
-    enabled: Boolean(user),
-  })
+  // '' = every note, UNFILED = notes with no project, otherwise a project id.
+  const projectFilter = searchParams.get('project') ?? ''
 
   const { data: projects = [] } = useQuery({
     queryKey: ['projects'],
     queryFn: () => apiRequest<Project[]>('/projects'),
+    enabled: Boolean(user),
+  })
+
+  const listQuery = useMemo(() => {
+    const params = new URLSearchParams()
+    if (projectFilter === UNFILED) params.set('unfiled', 'true')
+    else if (projectFilter) params.set('project_id', projectFilter)
+    if (search.trim()) params.set('search', search.trim())
+    const query = params.toString()
+    return query ? `/notes?${query}` : '/notes'
+  }, [projectFilter, search])
+
+  const { data: notes = [], isLoading } = useQuery({
+    queryKey: ['notes', projectFilter, search],
+    queryFn: () => apiRequest<Note[]>(listQuery),
     enabled: Boolean(user),
   })
 
@@ -56,8 +83,21 @@ export default function Notes() {
     [notes, selectedId],
   )
 
+  const filterProject = projects.find((project) => project.id === projectFilter) ?? null
+
+  // Changing the project filter starts again from that project's first note,
+  // rather than leaving a note from the previous filter open.
+  useEffect(() => {
+    setSelectedId(null)
+  }, [projectFilter])
+
   // Open the first note once the list arrives, so the editor is never blank
   // for someone who already has notes.
+  //
+  // This deliberately only fires when nothing is selected. Reacting to "the
+  // selected id is not in the list" would also fire in the gap between
+  // creating a note and the refetched list arriving, bouncing the selection
+  // back to an older note while the new one is being typed into.
   useEffect(() => {
     if (selectedId === null && notes.length > 0) setSelectedId(notes[0].id)
   }, [notes, selectedId])
@@ -65,6 +105,7 @@ export default function Notes() {
   // Load the selected note into the draft the editor works on.
   useEffect(() => {
     setDraft(selected ? { title: selected.title, body: selected.body } : null)
+    setThemeOpen(false)
   }, [selected?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = useCallback(() => {
@@ -73,7 +114,15 @@ export default function Notes() {
 
   const create = useMutation({
     mutationFn: () =>
-      apiRequest<Note>('/notes', { method: 'POST', body: { title: 'Untitled note', body: '' } }),
+      apiRequest<Note>('/notes', {
+        method: 'POST',
+        body: {
+          title: 'Untitled note',
+          body: '',
+          // A note started inside a project belongs to it.
+          project_id: projectFilter && projectFilter !== UNFILED ? projectFilter : null,
+        },
+      }),
     onSuccess: (note) => {
       refresh()
       setSelectedId(note.id)
@@ -81,8 +130,13 @@ export default function Notes() {
   })
 
   const patch = useMutation({
-    mutationFn: ({ id, changes }: { id: string; changes: Partial<Note> & { project_id?: string | null } }) =>
-      apiRequest<Note>(`/notes/${id}`, { method: 'PATCH', body: changes }),
+    mutationFn: ({
+      id,
+      changes,
+    }: {
+      id: string
+      changes: Partial<Note> & { project_id?: string | null }
+    }) => apiRequest<Note>(`/notes/${id}`, { method: 'PATCH', body: changes }),
     onSuccess: () => {
       setSaving(false)
       refresh()
@@ -112,6 +166,13 @@ export default function Notes() {
     }, SAVE_AFTER_MS)
   }
 
+  function setProjectFilter(value: string) {
+    const next = new URLSearchParams(searchParams)
+    if (value) next.set('project', value)
+    else next.delete('project')
+    setSearchParams(next, { replace: true })
+  }
+
   // Don't leave an edit unsaved if the component goes away.
   useEffect(() => {
     return () => {
@@ -119,10 +180,31 @@ export default function Notes() {
     }
   }, [])
 
+  const theme = noteTheme(selected?.theme)
+
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight text-ink">Notes</h1>
+    <div>
+      {/* The shell's top bar already says "Notes", so this row is only the
+          project context and the one action. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {filterProject ? (
+            <button
+              type="button"
+              onClick={() => setProjectFilter('')}
+              className="fl-chip border border-line-strong bg-card text-ink-soft hover:bg-page"
+            >
+              <ProjectDot color={filterProject.color} />
+              {filterProject.name}
+              <X className="h-3 w-3 text-ink-muted" strokeWidth={2} aria-hidden="true" />
+              <span className="sr-only">Show notes from every project</span>
+            </button>
+          ) : (
+            <p className="text-sm text-ink-muted">
+              Everything you have written down, across every project.
+            </p>
+          )}
+        </div>
         <button
           type="button"
           className="fl-btn-primary"
@@ -130,11 +212,15 @@ export default function Notes() {
           disabled={create.isPending}
         >
           <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-          {create.isPending ? 'Adding…' : 'New note'}
+          {create.isPending
+            ? 'Adding…'
+            : filterProject
+              ? `New note in ${filterProject.name}`
+              : 'New note'}
         </button>
       </div>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-[320px_1fr]">
+      <div className="mt-5 grid gap-4 lg:grid-cols-[300px_1fr]">
         {/* ---- the list ---- */}
         <div className="flex flex-col gap-3">
           <label className="relative block">
@@ -152,12 +238,33 @@ export default function Notes() {
             />
           </label>
 
+          <label className="block">
+            <span className="sr-only">Filter notes by project</span>
+            <select
+              className="fl-input text-sm"
+              value={projectFilter}
+              onChange={(event) => setProjectFilter(event.target.value)}
+            >
+              <option value="">All projects</option>
+              <option value={UNFILED}>No project</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
           {isLoading ? (
             <p className="px-1 text-sm text-ink-muted">Loading…</p>
           ) : notes.length === 0 ? (
             <div className="fl-row p-5 text-center">
               <p className="text-sm text-ink-soft">
-                {search.trim() ? 'No notes match that search.' : 'No notes yet.'}
+                {search.trim()
+                  ? 'No notes match that search.'
+                  : filterProject
+                    ? `No notes in ${filterProject.name} yet.`
+                    : 'No notes yet.'}
               </p>
               {!search.trim() && (
                 <p className="mt-1 text-xs text-ink-muted">
@@ -169,16 +276,25 @@ export default function Notes() {
             <ul className="flex flex-col gap-2">
               {notes.map((note) => {
                 const active = note.id === selectedId
+                const rowTheme = noteTheme(note.theme)
                 return (
                   <li key={note.id}>
                     <button
                       type="button"
                       onClick={() => setSelectedId(note.id)}
                       aria-current={active ? 'true' : undefined}
-                      className={`fl-row w-full p-3 text-left transition-colors ${
-                        active ? 'border-accent ring-1 ring-accent' : 'hover:bg-well'
-                      }`}
+                      className={`fl-row relative w-full overflow-hidden p-3 pl-4 text-left
+                                  transition-colors ${
+                                    active ? 'border-accent ring-1 ring-accent' : 'hover:bg-well'
+                                  }`}
                     >
+                      {/* The note's background, shown as a stripe so the list
+                          stays readable while still signalling the theme. */}
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-0 left-0 w-1.5"
+                        style={{ background: rowTheme.swatch }}
+                      />
                       <div className="flex items-start gap-2">
                         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                           {note.title || 'Untitled note'}
@@ -213,23 +329,47 @@ export default function Notes() {
 
         {/* ---- the editor ---- */}
         {selected && draft ? (
-          <div className="fl-card flex min-h-[460px] flex-col p-5">
+          <div
+            className="fl-note-surface flex min-h-[560px] flex-col rounded-card border p-5
+                       shadow-card transition-colors duration-300"
+            style={{
+              background: theme.surface,
+              borderColor: theme.border,
+              color: theme.ink,
+              // Read by .fl-note-surface in index.css, so the placeholder and
+              // the divider pick up the theme's own ink rather than the page's.
+              ['--note-ink' as string]: theme.ink,
+              ['--note-muted' as string]: theme.inkMuted,
+              ['--note-border' as string]: theme.border,
+            }}
+          >
             <input
-              className="w-full border-0 bg-transparent p-0 text-lg font-semibold tracking-tight
-                         text-ink outline-none placeholder:text-ink-faint"
+              className="w-full border-0 bg-transparent p-0 text-xl font-semibold tracking-tight
+                         outline-none"
+              style={{ color: theme.ink }}
               value={draft.title}
               placeholder="Title"
+              aria-label="Note title"
               maxLength={200}
               onChange={(event) => queueSave({ ...draft, title: event.target.value })}
             />
 
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-b border-line pb-4">
+            <div
+              className="mt-3 flex flex-wrap items-center gap-2 border-b pb-4"
+              style={{ borderColor: theme.border }}
+            >
               <label className="sr-only" htmlFor="note-project">
                 Project
               </label>
               <select
                 id="note-project"
-                className="fl-input h-9 min-h-0 w-auto py-0 text-sm"
+                className="h-9 rounded-control border px-2 text-sm outline-none
+                           focus-visible:ring-2 focus-visible:ring-accent"
+                style={{
+                  background: 'transparent',
+                  borderColor: theme.border,
+                  color: theme.ink,
+                }}
                 value={selected.project?.id ?? ''}
                 onChange={(event) =>
                   patch.mutate({
@@ -246,9 +386,19 @@ export default function Notes() {
                 ))}
               </select>
 
-              <button
-                type="button"
-                className="fl-btn-secondary h-9 min-h-0 px-3 text-sm"
+              <ToolButton
+                theme={theme}
+                pressed={themeOpen}
+                onClick={() => setThemeOpen((open) => !open)}
+                aria-expanded={themeOpen}
+                aria-controls="note-theme-picker"
+              >
+                <Palette className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Style
+              </ToolButton>
+
+              <ToolButton
+                theme={theme}
                 onClick={() =>
                   patch.mutate({ id: selected.id, changes: { pinned: !selected.pinned } })
                 }
@@ -264,42 +414,131 @@ export default function Notes() {
                     Pin
                   </>
                 )}
-              </button>
+              </ToolButton>
 
-              <button
-                type="button"
-                className="fl-btn-secondary h-9 min-h-0 px-3 text-sm text-overdue-fg"
+              <ToolButton
+                theme={theme}
                 onClick={() => remove.mutate(selected.id)}
                 disabled={remove.isPending}
               >
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 Delete
-              </button>
+              </ToolButton>
 
-              <span className="ml-auto text-xs text-ink-faint" aria-live="polite">
+              <span
+                className="ml-auto text-xs"
+                style={{ color: theme.inkMuted }}
+                aria-live="polite"
+              >
                 {saving ? 'Saving…' : `Edited ${editedLabel(selected.updated_at)}`}
               </span>
             </div>
 
+            {themeOpen && (
+              <div
+                id="note-theme-picker"
+                role="radiogroup"
+                aria-label="Note background"
+                className="mt-4 flex flex-wrap gap-2 rounded-frame border p-3"
+                style={{ borderColor: theme.border }}
+              >
+                {NOTE_THEMES.map((option) => {
+                  const chosen = option.key === theme.key
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={chosen}
+                      title={option.hint}
+                      onClick={() =>
+                        patch.mutate({ id: selected.id, changes: { theme: option.key } })
+                      }
+                      className="flex min-h-touch items-center gap-2 rounded-control border px-2.5
+                                 py-1.5 text-xs font-medium transition-transform
+                                 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-accent"
+                      style={{
+                        borderColor: chosen ? option.ink : theme.border,
+                        color: theme.ink,
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="grid h-6 w-6 flex-none place-items-center rounded-full border"
+                        style={{ background: option.swatch, borderColor: option.border }}
+                      >
+                        {chosen && (
+                          <Check
+                            className="h-3.5 w-3.5"
+                            strokeWidth={2.5}
+                            style={{ color: option.ink }}
+                          />
+                        )}
+                      </span>
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
             <textarea
-              className="mt-4 min-h-[320px] w-full flex-1 resize-none border-0 bg-transparent p-0
-                         text-sm leading-relaxed text-ink outline-none placeholder:text-ink-faint"
+              className="mt-4 min-h-[380px] w-full flex-1 resize-none border-0 bg-transparent p-0
+                         text-[15px] leading-relaxed outline-none"
+              style={{ color: theme.ink }}
               value={draft.body}
+              aria-label="Note text"
               placeholder="Write anything — what worked, what broke your focus, what to try next."
               maxLength={20000}
               onChange={(event) => queueSave({ ...draft, body: event.target.value })}
             />
+
+            <p className="mt-3 text-right text-xs" style={{ color: theme.inkMuted }}>
+              {countWords(draft.body)} {countWords(draft.body) === 1 ? 'word' : 'words'}
+            </p>
           </div>
         ) : (
-          <div className="fl-card flex min-h-[460px] items-center justify-center p-6">
+          <div className="fl-card flex min-h-[560px] items-center justify-center p-6">
             <p className="max-w-xs text-center text-sm text-ink-muted">
               {notes.length === 0
-                ? 'Start your first note to keep track of what you learn about your own focus.'
+                ? filterProject
+                  ? `No notes in ${filterProject.name} yet. Start one to keep what you learn about this project.`
+                  : 'Start your first note to keep track of what you learn about your own focus.'
                 : 'Pick a note from the list to read or edit it.'}
             </p>
           </div>
         )}
       </div>
     </div>
+  )
+}
+
+/** A toolbar button that borrows the current note's ink, so it stays readable
+ *  on a dark background as well as a light one. */
+function ToolButton({
+  theme,
+  pressed,
+  children,
+  ...rest
+}: {
+  theme: ReturnType<typeof noteTheme>
+  pressed?: boolean
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className="inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-sm
+                 font-medium transition-transform active:scale-[0.97]
+                 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100
+                 focus-visible:ring-2 focus-visible:ring-accent"
+      style={{
+        borderColor: theme.border,
+        color: theme.ink,
+        background: pressed ? theme.border : 'transparent',
+      }}
+    >
+      {children}
+    </button>
   )
 }
