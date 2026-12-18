@@ -1,6 +1,7 @@
 """Application settings, loaded from the environment."""
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +26,24 @@ class Settings(BaseSettings):
     demo_password: str = "demo-focus-2024"
 
     run_scheduler: bool = True
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg3(cls, value: str) -> str:
+        """Point a bare ``postgresql://`` URL at psycopg 3.
+
+        Managed Postgres hosts (Neon, Supabase, Railway) hand out a URL with
+        no driver in the scheme. SQLAlchemy reads that as psycopg2, which this
+        project does not install, so the first query would fail on a missing
+        module rather than anything to do with the database. Rewriting the
+        scheme here means the same code runs against Docker locally and a
+        hosted database in production, and Alembic picks it up too, since the
+        migration environment reads this same setting.
+        """
+        for prefix in ("postgresql://", "postgres://"):
+            if value.startswith(prefix):
+                return f"postgresql+psycopg://{value[len(prefix):]}"
+        return value
 
     @property
     def cors_origin_list(self) -> list[str]:
