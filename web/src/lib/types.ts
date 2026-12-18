@@ -117,3 +117,64 @@ export interface FocusSessionView {
   elapsed_seconds: number
   needs_check_in: boolean
 }
+
+// ---------------------------------------------------------------------------
+// Break reminders
+// ---------------------------------------------------------------------------
+
+export interface Reminder {
+  id: string
+  /** 'water' | 'stretch' | 'eyes' | 'outside' | 'posture' | 'custom-…' */
+  key: string
+  label: string
+  every_minutes: number
+  break_seconds: number
+  enabled: boolean
+  sort_order: number
+  /** Seconds until it is next due; negative when overdue. */
+  due_in_seconds: number
+  due_at: string
+}
+
+export interface RemindersState {
+  enabled: boolean
+  paused_until: string | null
+  paused: boolean
+  reminders: Reminder[]
+}
+
+// ---------------------------------------------------------------------------
+// Boards
+// ---------------------------------------------------------------------------
+
+export type BoardItemKind = 'note' | 'text' | 'rect' | 'ellipse'
+
+export interface BoardItem {
+  id: string
+  kind: BoardItemKind
+  /** Board-space coordinates, so pan and zoom stay client-side. */
+  x: number
+  y: number
+  width: number
+  height: number
+  text: string
+  /** A key from lib/boardColors.ts. */
+  color: string
+  z: number
+}
+
+export interface BoardSummary {
+  id: string
+  name: string
+  item_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface Board {
+  id: string
+  name: string
+  items: BoardItem[]
+  created_at: string
+  updated_at: string
+}

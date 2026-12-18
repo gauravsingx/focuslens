@@ -39,7 +39,9 @@ sentences: *"Coding tasks took 1.46x longer than you planned."*
 | **Reality check** | Compares today's planned minutes against what you really manage on this weekday, and offers to move the overflow to tomorrow. |
 | **Weekly report** | Generated every Sunday night: three to five sentences about the week, built from rules, not adjectives. |
 | **Write it down** | Notes live beside the work: filed under a project, searchable, pinnable, autosaving, with a choice of backgrounds. |
-| **Light or dark** | One switch in the top bar. It follows the system by default and remembers an explicit choice. |
+| **Step away** | Recurring break reminders — water, stretch, eyes, posture — that ring until you answer them. Separate from the focus timer. |
+| **Boards** | A canvas for the thinking that will not fit in a list: sticky notes, text and shapes, with pan, zoom and undo. |
+| **Seven palettes** | Light, Dark, Nature, Cozy, Ocean, Dusk and Paper, plus "follow my system". One switch in the top bar, the full set in Settings. |
 
 ---
 
@@ -383,12 +385,23 @@ FocusLens/
 
 - **The design system lives in `tailwind.config.js`**, not scattered hex literals. Screens
   say `bg-card text-ink-soft`, so the palette is changed in one place.
-- **Light and dark are one token swap.** Every colour is a CSS variable holding an RGB
-  triple, so Tailwind's opacity modifiers still work (`bg-ink/25` compiles to
-  `rgb(var(--ink) / 0.25)`). Switching theme rewrites one block of variables; no component
-  names a colour or knows which theme is on. Dark is a deliberate set of steps, not an
-  inverted light palette — on a dark surface depth comes from a lit top edge rather than a
-  drop shadow, which would otherwise read as mud.
+- **A theme is one token swap.** Every colour is a CSS variable holding an RGB triple, so
+  Tailwind's opacity modifiers still work (`bg-ink/25` compiles to `rgb(var(--ink) / 0.25)`).
+  Switching theme rewrites one block of variables; no component names a colour or knows
+  which theme is on. Adding Nature, Cozy, Ocean, Dusk and Paper was six short CSS blocks and
+  no component changes, because each only states what differs from the light default.
+  Dark is a deliberate set of steps, not an inverted light palette — on a dark surface depth
+  comes from a lit top edge rather than a drop shadow, which would otherwise read as mud.
+- **A board is stored as one document, not a table of items.** A canvas is edited as a
+  whole — drag one sticky and several items' z-order can change — so saving it as a single
+  JSONB document keeps an edit atomic and avoids a fan-out of row updates. Undo is a stack
+  of snapshots for the same reason: at 300 items a snapshot is cheap, and far less
+  error-prone than inverting every edit.
+- **Break reminders are anchored on the server.** `due_at` is `last_fired_at + interval`, so
+  the countdown is the same after a reload and in a second tab instead of each one starting
+  its own — the same reasoning as the focus timer.
+- **The reminder rings until it is answered.** The whole premise is that you were absorbed
+  in something, so a toast that fades after five seconds is a toast you will never see.
 - **No flash of the wrong theme.** A nine-line inline script in `index.html` sets
   `data-theme` before first paint; `lib/theme.tsx` owns the choice from then on.
 - **The week strip on Today is real data**, not seven decorative letters — completed focus

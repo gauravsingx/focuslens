@@ -1,4 +1,6 @@
 /** Settings: profile, timer defaults, data export, and account deletion. */
+import { AppearanceSettings } from '@/components/AppearanceSettings'
+import { ReminderSettings } from '@/components/ReminderSettings'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
@@ -82,6 +84,10 @@ export default function Settings() {
 
   return (
     <div className="flex flex-col gap-5">
+      <AppearanceSettings />
+
+      <ReminderSettings />
+
       <form onSubmit={handleSubmit} className="fl-card flex flex-col gap-4 p-5">
         <h2 className="text-sm font-semibold text-ink">Profile</h2>
 

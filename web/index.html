@@ -24,13 +24,18 @@
          lib/theme.tsx owns the choice from then on. -->
     <script>
       (function () {
+        var THEMES = ['light', 'dark', 'nature', 'cozy', 'ocean', 'dusk', 'paper']
         try {
           var saved = localStorage.getItem('focuslens.theme')
-          var dark =
-            saved === 'dark' ||
-            ((!saved || saved === 'system') &&
-              window.matchMedia('(prefers-color-scheme: dark)').matches)
-          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+          if (THEMES.indexOf(saved) !== -1) {
+            document.documentElement.dataset.theme = saved
+          } else {
+            document.documentElement.dataset.theme = window.matchMedia(
+              '(prefers-color-scheme: dark)',
+            ).matches
+              ? 'dark'
+              : 'light'
+          }
         } catch (e) {
           document.documentElement.dataset.theme = 'light'
         }

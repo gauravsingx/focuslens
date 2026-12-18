@@ -6,6 +6,7 @@ import {
   BarChart3,
   CalendarCheck,
   FileText,
+  Frame,
   ListTodo,
   LogOut,
   Pencil,
@@ -20,12 +21,13 @@ import { ProjectDot } from '@/components/Chips'
 import { ProjectDialog } from '@/components/ProjectDialog'
 import { apiRequest } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import type { Project } from '@/lib/types'
+import type { BoardSummary, Project } from '@/lib/types'
 
 const NAV_LINKS = [
   { to: '/today', label: 'Today', Icon: CalendarCheck },
   { to: '/tasks', label: 'Tasks', Icon: ListTodo },
   { to: '/notes', label: 'Notes', Icon: StickyNote },
+  { to: '/boards', label: 'Boards', Icon: Frame },
   { to: '/insights', label: 'Insights', Icon: BarChart3 },
   { to: '/reports', label: 'Weekly report', Icon: FileText },
 ]
@@ -197,6 +199,13 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   // null = closed; { project: null } = creating; { project } = editing.
   const [dialog, setDialog] = useState<{ project: Project | null } | null>(null)
 
+  // Only used for the count beside "Boards"; the list itself is cached.
+  const { data: boards = [] } = useQuery({
+    queryKey: ['boards'],
+    queryFn: () => apiRequest<BoardSummary[]>('/boards'),
+    enabled: Boolean(user),
+  })
+
   return (
     <div className="flex h-full flex-col gap-4 p-4">
       <div className="flex items-center justify-between">
@@ -231,7 +240,10 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             }
           >
             <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            {label}
+            <span className="flex-1">{label}</span>
+            {to === '/boards' && boards.length > 0 && (
+              <span className="text-xs text-ink-faint">{boards.length}</span>
+            )}
           </NavLink>
         ))}
       </nav>

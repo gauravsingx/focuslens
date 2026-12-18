@@ -59,6 +59,8 @@ def _register_routers(app: FastAPI) -> None:
         "projects",
         "tasks",
         "notes",
+        "boards",
+        "reminders",
         "sessions",
         "today",
         "insights",

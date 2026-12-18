@@ -193,6 +193,36 @@ def write_wav(path: Path, samples: list[float]) -> None:
         handle.writeframes(frames)
 
 
+
+def break_chime(length: int) -> list[float]:
+    """A short two-note bell for a break reminder, then silence.
+
+    Unlike the focus beds this is not a texture to sit under work: it has to
+    be noticed once and then get out of the way, so it is two struck partials
+    with a fast decay followed by a long gap. Looping it gives a polite
+    repeating ring rather than a continuous alarm.
+    """
+    out = [0.0] * length
+    # A major sixth, struck one after the other. Each note is a fundamental
+    # plus two quiet partials, which is what makes it read as a bell rather
+    # than a test tone.
+    notes = ((880.0, 0.0), (1318.5, 0.18))
+    for fundamental, start_seconds in notes:
+        start = int(start_seconds * SAMPLE_RATE)
+        duration = int(1.1 * SAMPLE_RATE)
+        for index in range(duration):
+            position = start + index
+            if position >= length:
+                break
+            seconds = index / SAMPLE_RATE
+            envelope = math.exp(-4.2 * seconds)
+            sample = math.sin(2 * math.pi * fundamental * seconds)
+            sample += 0.32 * math.sin(2 * math.pi * fundamental * 2.76 * seconds)
+            sample += 0.14 * math.sin(2 * math.pi * fundamental * 5.40 * seconds)
+            out[position] += sample * envelope * 0.5
+    return _normalise(out, peak=0.72)
+
+
 GENERATORS = {
     "rain": rain,
     "brown-noise": brown_noise,
@@ -211,6 +241,16 @@ def main() -> None:
         write_wav(destination, clip)
         print(f"  wrote {destination.relative_to(Path.cwd())} "
               f"({destination.stat().st_size / 1024:.0f} KB)")
+
+    # The break chime is a one-shot with a deliberate silent tail, so it is
+    # neither trimmed to the bed length nor cross-faded: that would smear the
+    # strike and remove the gap that makes a loop sound like a repeat.
+    print("generating break-chime...", flush=True)
+    chime = break_chime(int(3.4 * SAMPLE_RATE))
+    destination = OUTPUT_DIR / "break-chime.wav"
+    write_wav(destination, chime)
+    print(f"  wrote {destination.relative_to(Path.cwd())} "
+          f"({destination.stat().st_size / 1024:.0f} KB)")
 
 
 if __name__ == "__main__":

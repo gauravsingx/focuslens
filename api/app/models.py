@@ -26,6 +26,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.sql import expression
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -63,6 +64,13 @@ class User(Base):
     default_long_break_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
     default_sound: Mapped[str] = mapped_column(String(32), nullable=False, default="off")
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Break reminders: a master switch, plus a snooze that outlives a reload.
+    reminders_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=expression.true()
+    )
+    reminders_paused_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -75,6 +83,85 @@ class User(Base):
     sessions: Mapped[list[FocusSession]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    reminders: Mapped[list[Reminder]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    boards: Mapped[list[Board]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class Reminder(Base):
+    """A recurring nudge to step away: water, stretch, eyes, posture.
+
+    The cycle is anchored on the server (``last_fired_at``) rather than on the
+    page, so the countdown is the same after a reload and in a second tab —
+    the same reason the focus timer keeps its clock here.
+    """
+
+    __tablename__ = "reminders"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # A stable slug for the built-in ones, so the icon can be looked up by it.
+    key: Mapped[str] = mapped_column(String(32), nullable=False)
+    label: Mapped[str] = mapped_column(String(60), nullable=False)
+    every_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    # How long the suggested break is. Zero means "no particular length".
+    break_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=expression.true()
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_fired_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    user: Mapped[User] = relationship(back_populates="reminders")
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "key", name="uq_reminders_user_key"),
+        CheckConstraint(
+            "every_minutes BETWEEN 1 AND 1440", name="ck_reminders_every_minutes"
+        ),
+        CheckConstraint(
+            "break_seconds BETWEEN 0 AND 3600", name="ck_reminders_break_seconds"
+        ),
+    )
+
+
+class Board(Base):
+    """A free-form canvas of notes, text and shapes.
+
+    The items live in one JSONB column rather than their own table: a canvas
+    is edited as a whole document — drag one sticky and several items' z-order
+    can change — so saving it as a document avoids a fan-out of row updates
+    and keeps an edit atomic.
+    """
+
+    __tablename__ = "boards"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False, default="Untitled board")
+    items: Mapped[list] = mapped_column(JSONB, nullable=False, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    user: Mapped[User] = relationship(back_populates="boards")
+
+    __table_args__ = (Index("ix_boards_user_updated", "user_id", "updated_at"),)
 
 
 class Project(Base):

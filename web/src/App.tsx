@@ -11,6 +11,8 @@ import NotesPage from '@/pages/Notes'
 import ReportsPage from '@/pages/Reports'
 import SettingsPage from '@/pages/Settings'
 import TasksPage from '@/pages/Tasks'
+import BoardCanvasPage from '@/pages/BoardCanvas'
+import BoardsPage from '@/pages/Boards'
 import TodayPage from '@/pages/Today'
 
 function FullPageSpinner() {
@@ -98,6 +100,26 @@ export default function App() {
         element={
           <RequireAuth>
             <TasksRoute />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/boards"
+        element={
+          <RequireAuth>
+            <AppShell title="Boards" wide>
+              <BoardsPage />
+            </AppShell>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/boards/:boardId"
+        element={
+          <RequireAuth>
+            <AppShell title="Board" wide flush>
+              <BoardCanvasPage />
+            </AppShell>
           </RequireAuth>
         }
       />

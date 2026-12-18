@@ -1,11 +1,16 @@
-/** The app bar: a breadcrumb, notifications, the timer pill and the theme switch.
+/** The app bar: a breadcrumb, break reminders, the timer pill and the theme switch.
  *
  * The title reads as "FocusLens / Today" rather than just "Today", so the
  * current screen is always placed inside the app rather than floating.
+ *
+ * The bell and the Focus pill are different things on purpose: the bell is the
+ * queue of recurring break reminders, the pill is the one focus session you
+ * started. They used to open the same panel.
  */
 import type { ReactNode } from 'react'
-import { Bell, Menu } from 'lucide-react'
+import { Menu } from 'lucide-react'
 
+import { RemindersMenu } from '@/components/RemindersMenu'
 import { ThemeToggle } from '@/components/ThemeToggle'
 
 interface TopBarProps {
@@ -13,17 +18,9 @@ interface TopBarProps {
   onOpenMenu: () => void
   /** The timer pill is injected so the bar itself stays free of timer logic. */
   timerSlot?: ReactNode
-  notificationCount?: number
-  onOpenNotifications?: () => void
 }
 
-export function TopBar({
-  title,
-  onOpenMenu,
-  timerSlot,
-  notificationCount = 0,
-  onOpenNotifications,
-}: TopBarProps) {
+export function TopBar({ title, onOpenMenu, timerSlot }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-page/85 backdrop-blur-md">
       <div className="flex items-center gap-2 px-4 py-2.5 sm:px-6">
@@ -48,24 +45,7 @@ export function TopBar({
           </ol>
         </nav>
 
-        <button
-          type="button"
-          onClick={onOpenNotifications}
-          aria-label={
-            notificationCount > 0 ? `Notifications (${notificationCount} new)` : 'Notifications'
-          }
-          className="relative flex min-h-touch min-w-touch items-center justify-center
-                     rounded-control text-ink-muted transition-colors hover:bg-hover hover:text-ink"
-        >
-          <Bell className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-          {notificationCount > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent
-                         ring-2 ring-page"
-            />
-          )}
-        </button>
+        <RemindersMenu />
 
         {timerSlot}
 

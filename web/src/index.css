@@ -90,6 +90,114 @@
   --scrim: 0 0 0;
 }
 
+
+/* The named themes. Each one only states what differs from :root, so a theme
+   is a short, readable block rather than a second copy of the whole palette.
+   'dusk' is the one dark member of this family, so it also restates the
+   status colours and the shadows, which a dark surface needs. */
+[data-theme='nature'] {
+  --page: 242 248 240;
+  --card: 255 255 255;
+  --well: 230 242 228;
+  --side: 237 245 235;
+  --hover: 226 239 224;
+  --line: 203 224 200;
+  --line-strong: 180 210 177;
+  --ink: 22 48 31;
+  --ink-soft: 47 81 57;
+  --ink-muted: 74 107 82;
+  --ink-faint: 126 156 133;
+  --accent: 46 125 82;
+  --accent-hover: 36 99 63;
+  --accent-text: 31 92 60;
+  --accent-wash: 214 235 217;
+}
+
+[data-theme='cozy'] {
+  --page: 251 244 233;
+  --card: 255 253 248;
+  --well: 247 235 217;
+  --side: 248 240 226;
+  --hover: 243 230 210;
+  --line: 232 213 186;
+  --line-strong: 217 194 161;
+  --ink: 51 36 15;
+  --ink-soft: 84 64 31;
+  --ink-muted: 110 87 57;
+  --ink-faint: 156 135 99;
+  --accent: 163 90 30;
+  --accent-hover: 133 73 15;
+  --accent-text: 138 77 19;
+  --accent-wash: 242 223 196;
+}
+
+[data-theme='ocean'] {
+  --page: 240 246 253;
+  --card: 255 255 255;
+  --well: 227 238 251;
+  --side: 234 242 252;
+  --hover: 222 234 249;
+  --line: 197 220 242;
+  --line-strong: 169 200 232;
+  --ink: 17 38 60;
+  --ink-soft: 38 65 95;
+  --ink-muted: 69 98 126;
+  --ink-faint: 119 148 176;
+  --accent: 29 99 168;
+  --accent-hover: 21 79 138;
+  --accent-text: 21 80 127;
+  --accent-wash: 211 230 249;
+}
+
+[data-theme='paper'] {
+  --page: 250 250 252;
+  --card: 255 255 255;
+  --well: 243 244 248;
+  --side: 246 247 250;
+  --hover: 237 239 245;
+  --line: 223 226 236;
+  --line-strong: 203 207 221;
+  --ink: 19 20 37;
+  --ink-soft: 60 64 89;
+  --ink-muted: 92 97 119;
+  --ink-faint: 138 143 168;
+}
+
+[data-theme='dusk'] {
+  --page: 30 32 48;
+  --card: 43 46 69;
+  --well: 36 39 58;
+  --side: 33 36 54;
+  --hover: 52 56 82;
+  --line: 60 64 96;
+  --line-strong: 74 79 115;
+  --ink: 237 238 245;
+  --ink-soft: 207 210 227;
+  --ink-muted: 163 168 194;
+  --ink-faint: 118 124 155;
+  --accent: 138 162 255;
+  --accent-hover: 163 182 255;
+  --accent-text: 185 199 255;
+  --accent-wash: 52 58 94;
+
+  --progress-bg: 55 45 92;
+  --progress-fg: 206 193 255;
+  --pending-bg: 46 49 72;
+  --pending-fg: 206 210 228;
+  --done-bg: 26 59 45;
+  --done-fg: 150 232 194;
+  --datechip-bg: 61 50 25;
+  --datechip-fg: 255 214 133;
+  --overdue-bg: 70 34 52;
+  --overdue-fg: 255 155 186;
+
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.4),
+    0 18px 40px -28px rgb(0 0 0 / 0.7);
+  --shadow-popover: 0 16px 40px rgb(0 0 0 / 0.5);
+  --shadow-ghost: inset 0 0 0 1px rgb(255 255 255 / 0.10), 0 1px 2px rgb(0 0 0 / 0.35);
+  --scrim: 0 0 0;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
@@ -97,7 +205,10 @@
     color-scheme: light;
   }
 
-  html[data-theme='dark'] {
+  /* Only the dark-surfaced themes ask the browser for dark form controls
+     and scrollbars; the tinted light ones stay light. */
+  html[data-theme='dark'],
+  html[data-theme='dusk'] {
     color-scheme: dark;
   }
 

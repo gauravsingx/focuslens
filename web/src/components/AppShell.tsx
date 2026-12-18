@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { CheckInCard } from '@/components/CheckInCard'
+import { ReminderAlert } from '@/components/ReminderAlert'
 import { Sidebar } from '@/components/Sidebar'
 import { TimerPanel } from '@/components/TimerPanel'
 import { TimerPill } from '@/components/TimerPill'
@@ -15,10 +16,13 @@ export function AppShell({
   children,
   /** Two-column screens such as Notes need more room than a reading column. */
   wide = false,
+  /** The board canvas fills the window itself, so the shell adds no padding. */
+  flush = false,
 }: {
   title: string
   children: ReactNode
   wide?: boolean
+  flush?: boolean
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const { user } = useAuth()
@@ -37,21 +41,23 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-page">
+      <ReminderAlert />
+
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
           title={title}
           onOpenMenu={() => setMenuOpen(true)}
-          notificationCount={showCheckIn ? 1 : 0}
-          onOpenNotifications={openPanel}
           timerSlot={<TimerPill controller={controller} onOpen={openPanel} />}
         />
 
         <main
-          className={`mx-auto w-full flex-1 px-4 py-6 sm:px-6 ${
-            wide ? 'max-w-6xl' : 'max-w-3xl'
-          }`}
+          className={
+            flush
+              ? 'w-full flex-1'
+              : `mx-auto w-full flex-1 px-4 py-6 sm:px-6 ${wide ? 'max-w-6xl' : 'max-w-3xl'}`
+          }
         >
           {showCheckIn && session && (
             <div className="mb-6">
