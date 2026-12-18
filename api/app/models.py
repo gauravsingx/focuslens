@@ -1,0 +1,266 @@
+"""SQLAlchemy ORM models.
+
+Conventions used throughout:
+  * every timestamp is stored in UTC (``timezone=True``);
+  * every row that belongs to a person carries ``user_id`` so queries can be
+    scoped to the logged-in user without trusting anything from the client;
+  * enums are stored as short text with a CHECK constraint, which keeps them
+    readable in SQL views and easy to extend by migration.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+TASK_STATUSES = ("not_started", "in_progress", "done")
+SESSION_MODES = ("pomodoro", "countdown", "flow")
+SESSION_STATUSES = ("active", "paused", "completed", "stopped")
+FINISHED_VALUES = ("yes", "partly", "no")
+DISTRACTIONS = ("nothing", "phone", "people", "noise", "tiredness")
+SOUNDS = ("off", "rain", "brown_noise", "lofi", "waves", "cafe")
+
+
+def _uuid_pk() -> Mapped[uuid.UUID]:
+    return mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    # Null for accounts that only ever sign in with Google.
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Google's stable subject id. Never the email, which a user can change.
+    google_sub: Mapped[str | None] = mapped_column(
+        String(255), unique=True, nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC")
+    default_focus_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=25)
+    default_break_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    default_long_break_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
+    default_sound: Mapped[str] = mapped_column(String(32), nullable=False, default="off")
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    projects: Mapped[list[Project]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    tasks: Mapped[list[Task]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    notes: Mapped[list[Note]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    sessions: Mapped[list[FocusSession]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    color: Mapped[str] = mapped_column(String(9), nullable=False, default="#3355E8")
+    archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    user: Mapped[User] = relationship(back_populates="projects")
+    tasks: Mapped[list[Task]] = relationship(back_populates="project")
+    notes: Mapped[list[Note]] = relationship(back_populates="project")
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "name", name="uq_projects_user_name"),
+    )
+
+
+class Note(Base):
+    """A free-form note. It may sit under a project, or stand on its own."""
+
+    __tablename__ = "notes"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Clearing a project leaves its notes behind rather than deleting them.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    user: Mapped[User] = relationship(back_populates="notes")
+    project: Mapped[Project | None] = relationship(back_populates="notes")
+
+    __table_args__ = (
+        # The list is "pinned first, newest first", scoped to one user.
+        Index("ix_notes_user_updated", "user_id", "updated_at"),
+    )
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    estimate_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="not_started")
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    user: Mapped[User] = relationship(back_populates="tasks")
+    project: Mapped[Project | None] = relationship(back_populates="tasks")
+    sessions: Mapped[list[FocusSession]] = relationship(back_populates="task")
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('not_started', 'in_progress', 'done')", name="ck_tasks_status"
+        ),
+        CheckConstraint(
+            "estimate_minutes IS NULL OR estimate_minutes > 0", name="ck_tasks_estimate_positive"
+        ),
+        Index("ix_tasks_user_due", "user_id", "due_date"),
+        Index("ix_tasks_user_status", "user_id", "status"),
+    )
+
+
+class FocusSession(Base):
+    __tablename__ = "focus_sessions"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    task_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True
+    )
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, default="pomodoro")
+    planned_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    actual_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sound: Mapped[str] = mapped_column(String(32), nullable=False, default="off")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    # Pause bookkeeping: the timer is derived from timestamps, never from ticks.
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paused_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    extended_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    session_index: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+    user: Mapped[User] = relationship(back_populates="sessions")
+    task: Mapped[Task | None] = relationship(back_populates="sessions")
+    check_in: Mapped[CheckIn | None] = relationship(
+        back_populates="session", cascade="all, delete-orphan", uselist=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "mode IN ('pomodoro', 'countdown', 'flow')", name="ck_sessions_mode"
+        ),
+        CheckConstraint(
+            "status IN ('active', 'paused', 'completed', 'stopped')", name="ck_sessions_status"
+        ),
+        Index("ix_sessions_user_started", "user_id", "started_at"),
+        Index("ix_sessions_user_status", "user_id", "status"),
+    )
+
+
+class CheckIn(Base):
+    __tablename__ = "check_ins"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("focus_sessions.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    finished: Mapped[str] = mapped_column(String(8), nullable=False)
+    energy: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    session: Mapped[FocusSession] = relationship(back_populates="check_in")
+    distractions: Mapped[list[CheckInDistraction]] = relationship(
+        back_populates="check_in", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        CheckConstraint("finished IN ('yes', 'partly', 'no')", name="ck_check_ins_finished"),
+        CheckConstraint("energy BETWEEN 1 AND 5", name="ck_check_ins_energy"),
+    )
+
+
+class CheckInDistraction(Base):
+    __tablename__ = "check_in_distractions"
+
+    check_in_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("check_ins.id", ondelete="CASCADE"), primary_key=True
+    )
+    distraction: Mapped[str] = mapped_column(String(16), primary_key=True)
+
+    check_in: Mapped[CheckIn] = relationship(back_populates="distractions")
+
+    __table_args__ = (
+        CheckConstraint(
+            "distraction IN ('nothing', 'phone', 'people', 'noise', 'tiredness')",
+            name="ck_distraction_value",
+        ),
+    )
+
+
+class WeeklyReport(Base):
+    __tablename__ = "weekly_reports"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    week_start: Mapped[date] = mapped_column(Date, nullable=False)
+    sentences: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "week_start", name="uq_reports_user_week"),
+        Index("ix_reports_user_week", "user_id", "week_start"),
+    )

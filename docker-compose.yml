@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-focuslens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-focuslens}
+      POSTGRES_DB: ${POSTGRES_DB:-focuslens}
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-focuslens} -d ${POSTGRES_DB:-focuslens}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-focuslens}:${POSTGRES_PASSWORD:-focuslens}@db:5432/${POSTGRES_DB:-focuslens}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DEMO_EMAIL: ${DEMO_EMAIL:-demo@focuslens.app}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-demo-focus-2024}
+      RUN_SCHEDULER: ${RUN_SCHEDULER:-true}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./api:/app
+
+  web:
+    build: ./web
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    depends_on:
+      - api
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+
+volumes:
+  pgdata:

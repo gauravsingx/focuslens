@@ -1,0 +1,104 @@
+/** Shapes returned by the FocusLens API. Kept in one place so screens agree. */
+
+export type TaskStatus = 'not_started' | 'in_progress' | 'done'
+export type SessionMode = 'pomodoro' | 'countdown' | 'flow'
+export type SessionStatus = 'active' | 'paused' | 'completed' | 'stopped'
+export type FinishedAnswer = 'yes' | 'partly' | 'no'
+export type Distraction = 'nothing' | 'phone' | 'people' | 'noise' | 'tiredness'
+export type SoundKey = 'off' | 'rain' | 'brown_noise' | 'lofi' | 'waves' | 'cafe'
+
+export interface User {
+  id: string
+  email: string
+  name: string
+  timezone: string
+  default_focus_minutes: number
+  default_break_minutes: number
+  default_long_break_minutes: number
+  default_sound: SoundKey
+  is_demo: boolean
+  created_at: string
+}
+
+export interface Project {
+  id: string
+  name: string
+  color: string
+  archived: boolean
+}
+
+export interface Note {
+  id: string
+  title: string
+  body: string
+  pinned: boolean
+  created_at: string
+  updated_at: string
+  project: Project | null
+}
+
+export interface Task {
+  id: string
+  title: string
+  estimate_minutes: number | null
+  status: TaskStatus
+  due_date: string | null
+  completed_at: string | null
+  created_at: string
+  project: Project | null
+}
+
+export interface TodaySummary {
+  due_today: number
+  done_today: number
+  focus_minutes_today: number
+  focus_label: string
+}
+
+export interface RealityCheck {
+  over_capacity: boolean
+  planned_minutes: number
+  capacity_minutes: number
+  weekday_name: string
+  message: string | null
+  suggested_task_ids: string[]
+}
+
+export interface TodaySection {
+  key: 'today' | 'in_progress' | 'upcoming'
+  title: string
+  count: number
+  tasks: Task[]
+}
+
+export interface TodayResponse {
+  date: string
+  greeting: string
+  name: string
+  summary: TodaySummary
+  sections: TodaySection[]
+  reality_check: RealityCheck
+  active_task_id: string | null
+}
+
+export interface FocusSessionView {
+  id: string
+  task_id: string | null
+  task_title: string | null
+  mode: SessionMode
+  status: SessionStatus
+  planned_minutes: number | null
+  /** Server-authoritative start instant, in UTC ISO form. */
+  started_at: string
+  ended_at: string | null
+  actual_minutes: number | null
+  sound: SoundKey
+  session_index: number
+  paused_seconds: number
+  paused_at: string | null
+  extended_minutes: number
+  /** Seconds left right now, as the server sees it. Null in flow mode. */
+  remaining_seconds: number | null
+  elapsed_seconds: number
+  needs_check_in: boolean
+}

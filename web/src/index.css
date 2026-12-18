@@ -1,0 +1,154 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-page text-ink font-sans antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  /* Keyboard focus is always visible; mouse clicks stay quiet. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-page;
+  }
+}
+
+@layer components {
+  .fl-card {
+    @apply rounded-card border border-line bg-card shadow-card;
+  }
+
+  /* A list row. Same surface as a card, but less rounded so dense lists
+     keep a steady rhythm instead of reading as a stack of bubbles. */
+  .fl-row {
+    @apply rounded-frame border border-line bg-card shadow-card;
+  }
+
+  .fl-chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium;
+  }
+
+  /* Buttons are pills and keep a 44px touch target even when the label is short. */
+  .fl-btn {
+    @apply inline-flex min-h-touch items-center justify-center gap-2.5 rounded-full
+           px-5 text-[15px] font-semibold tracking-[-0.01em] transition-all
+           duration-200 active:scale-[0.97] disabled:cursor-not-allowed
+           disabled:opacity-50 disabled:active:scale-100;
+  }
+
+  .fl-btn-primary {
+    @apply fl-btn bg-cobalt-btn text-white shadow-brand hover:shadow-brand-hover;
+  }
+
+  .fl-btn-secondary {
+    @apply fl-btn bg-card text-ink shadow-ghost hover:bg-well;
+  }
+
+  .fl-btn-ghost {
+    @apply fl-btn text-ink-soft hover:bg-well;
+  }
+
+  /* The circle that holds the arrow inside a primary button. */
+  .fl-btn-arrow {
+    @apply -mr-2 grid h-[26px] w-[26px] flex-none place-items-center rounded-full
+           bg-white/20 transition-transform duration-200;
+  }
+
+  .fl-btn-primary:hover .fl-btn-arrow {
+    @apply translate-x-0.5;
+  }
+
+  .fl-input {
+    @apply min-h-touch w-full rounded-control border border-line-strong bg-card px-3.5
+           text-sm text-ink placeholder:text-ink-faint focus:border-accent;
+  }
+
+  .fl-label {
+    @apply text-xs font-medium uppercase tracking-wide text-ink-muted;
+  }
+
+  /* --- The sign-in sky ------------------------------------------------ */
+
+  /* A blue band across the top that fades into the page below it. */
+  .fl-sky {
+    @apply pointer-events-none absolute inset-x-0 top-0 overflow-hidden bg-sky;
+    height: 720px;
+    -webkit-mask-image: linear-gradient(#000 52%, transparent 97%);
+    mask-image: linear-gradient(#000 52%, transparent 97%);
+  }
+
+  @media (max-width: 640px) {
+    .fl-sky {
+      height: 560px;
+    }
+  }
+
+  /* Two cloud bands that scroll sideways for ever. The tile is 1200px wide,
+     and the keyframe travels exactly that far, so the loop never jumps. */
+  .fl-clouds {
+    @apply absolute left-0 top-0 h-[520px] bg-repeat-x;
+    width: calc(1200px + 100vw);
+    background-size: 1200px 520px;
+    will-change: transform;
+  }
+
+  .fl-clouds-near {
+    @apply animate-drift;
+    background-image: url('/clouds-near.svg');
+  }
+
+  .fl-clouds-far {
+    @apply animate-drift-slow;
+    background-image: url('/clouds-far.svg');
+  }
+
+  /* The rounded app mark: a sprout on a warm cream tile. */
+  .fl-mark {
+    @apply grid flex-none place-items-center overflow-hidden rounded-[25%] bg-seed-bg;
+    box-shadow:
+      inset 0 0 0 1px rgba(78, 122, 90, 0.10),
+      0 6px 14px -6px rgba(19, 20, 37, 0.30);
+  }
+
+  /* The pill above the headline: "New / four weeks of sample data". */
+  .fl-badge {
+    @apply inline-flex items-center gap-2 overflow-hidden rounded-full bg-white/80
+           py-1.5 pl-1.5 pr-4 text-[13.5px] text-onsky-soft backdrop-blur-sm;
+    box-shadow: inset 0 0 0 1px rgba(19, 20, 37, 0.14);
+  }
+
+  .fl-badge-tag {
+    @apply rounded-full bg-accent-wash px-2.5 py-0.5 text-[12.5px] font-semibold
+           text-accent-text;
+  }
+
+  /* The hero headline. Tight tracking and sub-1 leading at display size. */
+  .fl-display {
+    @apply font-semibold text-onsky;
+    font-size: clamp(34px, 5.4vw, 60px);
+    letter-spacing: -0.055em;
+    line-height: 0.98;
+    text-wrap: balance;
+  }
+}
+
+@layer utilities {
+  /* Content enters once, staggered by an inline --d delay. */
+  .fl-rise {
+    animation: rise 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    animation-delay: var(--d, 0s);
+  }
+
+  /* Honour a reduced-motion preference: no drift, no entrance. */
+  @media (prefers-reduced-motion: reduce) {
+    .fl-clouds,
+    .fl-rise {
+      animation: none !important;
+    }
+  }
+}
