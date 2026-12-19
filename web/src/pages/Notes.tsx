@@ -597,12 +597,8 @@ export default function Notes() {
               </div>
             )}
 
-            {/* The writing area and the stickies share one box: the text sits
-                in the flow and the stickies float over it, so a sticky can be
-                put anywhere on the note without pushing the words around. */}
-            <div className="relative mt-4 flex min-h-[420px] flex-1 flex-col">
             <textarea
-              className="min-h-[420px] w-full flex-1 resize-none border-0 bg-transparent p-0
+              className="mt-4 w-full flex-1 resize-none border-0 bg-transparent p-0
                          text-[15px] leading-relaxed outline-none"
               style={{
                 color: theme.ink,
@@ -610,6 +606,9 @@ export default function Notes() {
                 fontSize: fontScale(selected.font) === 1
                   ? undefined
                   : `${fontScale(selected.font)}em`,
+                // The writing gives up some of its height once there is a
+                // pinboard under it, so both fit without a long scroll.
+                minHeight: stickies.length > 0 ? 200 : 420,
               }}
               value={draft.body}
               aria-label="Note text"
@@ -618,8 +617,7 @@ export default function Notes() {
               onChange={(event) => queueSave({ ...draft, body: event.target.value })}
             />
 
-              <NoteStickies items={stickies} onChange={queueStickies} />
-            </div>
+            <NoteStickies items={stickies} theme={theme} onChange={queueStickies} />
 
             <p className="mt-3 text-right text-xs" style={{ color: theme.inkMuted }}>
               {countWords(draft.body)} {countWords(draft.body) === 1 ? 'word' : 'words'}

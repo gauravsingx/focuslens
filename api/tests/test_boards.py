@@ -586,3 +586,33 @@ def test_a_sticky_font_defaults_to_sans(client, auth_headers) -> None:
     board = _board_with_note(client, auth_headers, "No font given")
     item = client.get(f"/api/boards/{board['id']}", headers=auth_headers).json()["items"][0]
     assert item["font"] == "sans"
+
+
+def test_stickies_land_in_a_row_before_starting_a_new_one(client, auth_headers) -> None:
+    """Arrivals read as a row of pinned scraps, not a pile."""
+    target = client.post("/api/notes", json={"title": "Wall"}, headers=auth_headers).json()
+    board = _new_board(client, auth_headers)
+    client.patch(
+        f"/api/boards/{board['id']}",
+        json={
+            "items": [
+                _item(id=f"n{i}", text=f"Thought {i}", width=240, height=170)
+                for i in range(4)
+            ]
+        },
+        headers=auth_headers,
+    )
+    for i in range(4):
+        client.post(
+            f"/api/boards/{board['id']}/items/n{i}/note",
+            json={"note_id": target["id"]},
+            headers=auth_headers,
+        )
+
+    items = _fetch_note(client, auth_headers, target["id"])["items"]
+    assert len(items) == 4
+    assert items[0]["y"] == items[1]["y"], "the second sits beside the first"
+    assert items[1]["x"] > items[0]["x"]
+    assert items[2]["y"] > items[1]["y"], "the third starts a new row"
+    assert items[2]["x"] == items[0]["x"], "lined up under the first"
+    assert all(i["x"] + i["width"] <= 640 for i in items), "none hangs off the board"

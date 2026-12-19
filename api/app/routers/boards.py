@@ -289,29 +289,55 @@ def make_task_from_item(
     return _as_linked(task, {})
 
 
-#: Each sticky lands a little down and across from the one before, like windows
-#: on a desk, so a second one does not hide the first.
-CASCADE_STEP = 28
+#: Roughly how wide a note's pinboard is on a desktop. The server cannot know
+#: the reader's window, so arrivals are laid out against this and the client
+#: can always drag them or press Tidy up.
+PINBOARD_WIDTH = 640
+PINBOARD_PAD = 18
+PINBOARD_GAP = 16
 
 
-def _as_note_item(item: dict, index: int) -> dict:
+def _next_slot(existing: list[dict], width: float, height: float) -> tuple[float, float]:
+    """Where the next sticky goes: beside the last one, or on a new row.
+
+    Stickies arriving one after another should read as a row of pinned scraps,
+    not a pile. Each lands to the right of the one before until the row runs
+    out of space, then starts a new row under it.
+    """
+    if not existing:
+        return float(PINBOARD_PAD), float(PINBOARD_PAD)
+
+    last_y = max(float(item.get("y", 0)) for item in existing)
+    row = [item for item in existing if abs(float(item.get("y", 0)) - last_y) < 1]
+    right = max(float(item.get("x", 0)) + float(item.get("width", 0)) for item in row)
+    x = right + PINBOARD_GAP
+    if x + width <= PINBOARD_WIDTH - PINBOARD_PAD:
+        return x, last_y
+
+    row_height = max(float(item.get("height", 0)) for item in row)
+    return float(PINBOARD_PAD), last_y + row_height + PINBOARD_GAP
+
+
+def _as_note_item(item: dict, existing: list[dict]) -> dict:
     """The board sticky, as a sticky on a note.
 
     Everything that makes it look like itself comes across -- the text, the
     colour, the typeface, the size it was given. Only the position is new,
     because a note is not the board it came from.
     """
-    offset = (index % 6) * CASCADE_STEP
+    width = float(item.get("width") or 240)
+    height = float(item.get("height") or 170)
+    x, y = _next_slot(existing, width, height)
     return {
         "id": f"s{uuid.uuid4().hex[:12]}",
-        "x": 24 + offset,
-        "y": 24 + offset,
-        "width": float(item.get("width") or 240),
-        "height": float(item.get("height") or 170),
+        "x": x,
+        "y": y,
+        "width": width,
+        "height": height,
         "text": item.get("text", ""),
         "color": item.get("color") or "butter",
         "font": item.get("font") or "sans",
-        "z": index + 1,
+        "z": len(existing) + 1,
     }
 
 
@@ -398,7 +424,7 @@ def send_item_to_notes(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="That note was not found."
             )
-        target.items = [*target.items, _as_note_item(item, len(target.items))]
+        target.items = [*target.items, _as_note_item(item, list(target.items))]
         target.updated_at = func.now()
         items[index]["note_id"] = str(target.id)
         board.items = items
@@ -451,7 +477,7 @@ def send_item_to_notes(
         # The sticky arrives as a sticky, not as prose: the square, its colour,
         # its typeface and its size all come across, and the body is left empty
         # for whatever gets written around it.
-        items=[_as_note_item(item, 0)],
+        items=[_as_note_item(item, [])],
     )
     db.add(note)
     db.flush()
