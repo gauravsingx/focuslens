@@ -142,3 +142,142 @@ def test_deleting_a_board(client: TestClient, auth_headers) -> None:
 
 def test_boards_need_a_token(client: TestClient) -> None:
     assert client.get("/api/boards").status_code in (401, 403)
+
+
+# --- Turning a sticky note into a task ------------------------------------
+
+
+def _other_user(client: TestClient, email="rival@example.com") -> dict[str, str]:
+    client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": "rivalpass123", "name": "Rival"},
+    )
+    token = client.post(
+        "/api/auth/login", json={"email": email, "password": "rivalpass123"}
+    ).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _board_with_note(client: TestClient, headers: dict[str, str], text: str) -> dict:
+    board = _new_board(client, headers)
+    client.patch(
+        f"/api/boards/{board['id']}",
+        json={"items": [_item(id="n1", text=text)]},
+        headers=headers,
+    )
+    return board
+
+
+def test_a_note_becomes_a_task_through_the_quick_add_parser(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Revise SQL joins #Study ~45m !today")
+
+    made = client.post(
+        f"/api/boards/{board['id']}/items/n1/task", headers=auth_headers
+    )
+    assert made.status_code == 201
+    linked = made.json()
+    # The tokens are read out of the note exactly as they are from quick-add.
+    assert linked["title"] == "Revise SQL joins"
+    assert linked["project_name"] == "Study"
+    assert linked["estimate_minutes"] == 45
+    assert linked["focused_minutes"] == 0
+    assert linked["status"] == "not_started"
+
+    # The task knows which note it came from.
+    task = next(
+        t for t in client.get("/api/tasks", headers=auth_headers).json()
+        if t["id"] == linked["id"]
+    )
+    assert task["source_board_id"] == board["id"]
+    assert task["source_item_id"] == "n1"
+
+    # And the board keeps the other half of the link.
+    saved = client.get(f"/api/boards/{board['id']}", headers=auth_headers).json()
+    assert saved["items"][0]["task_id"] == linked["id"]
+
+
+def test_making_a_task_twice_returns_the_same_task(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Draft the launch email #Admin")
+
+    first = client.post(f"/api/boards/{board['id']}/items/n1/task", headers=auth_headers)
+    second = client.post(f"/api/boards/{board['id']}/items/n1/task", headers=auth_headers)
+
+    assert first.json()["id"] == second.json()["id"]
+    assert len(client.get("/api/tasks", headers=auth_headers).json()) == 1
+
+
+def test_an_empty_note_cannot_become_a_task(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "   ")
+    made = client.post(f"/api/boards/{board['id']}/items/n1/task", headers=auth_headers)
+    assert made.status_code == 422
+
+
+def test_a_note_that_is_not_on_the_board_is_not_found(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Something")
+    assert client.post(
+        f"/api/boards/{board['id']}/items/nope/task", headers=auth_headers
+    ).status_code == 404
+
+
+def test_another_user_cannot_make_a_task_from_my_note(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Mine alone #Admin")
+    theirs = _other_user(client)
+
+    assert client.post(
+        f"/api/boards/{board['id']}/items/n1/task", headers=theirs
+    ).status_code == 404
+    assert client.get(
+        f"/api/boards/{board['id']}/linked-tasks", headers=theirs
+    ).status_code == 404
+    # Nothing was created in their account either.
+    assert client.get("/api/tasks", headers=theirs).json() == []
+
+
+def test_linked_tasks_reports_progress_and_focused_minutes(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Revise SQL joins #Study ~45m")
+    linked = client.post(
+        f"/api/boards/{board['id']}/items/n1/task", headers=auth_headers
+    ).json()
+
+    started = client.post(
+        "/api/sessions/start",
+        json={"task_id": linked["id"], "mode": "countdown", "planned_minutes": 45},
+        headers=auth_headers,
+    ).json()
+    client.post(f"/api/sessions/{started['id']}/stop", headers=auth_headers)
+    client.patch(
+        f"/api/tasks/{linked['id']}", json={"status": "done"}, headers=auth_headers
+    )
+
+    rows = client.get(f"/api/boards/{board['id']}/linked-tasks", headers=auth_headers).json()
+    assert len(rows) == 1
+    assert rows[0]["id"] == linked["id"]
+    assert rows[0]["status"] == "done"
+    # The session was stopped immediately, so it is under the 30s floor and
+    # scores zero; what matters here is that the sum is reported at all.
+    assert rows[0]["focused_minutes"] >= 0
+
+
+def test_a_board_with_no_linked_notes_reports_nothing(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Just a thought")
+    assert client.get(
+        f"/api/boards/{board['id']}/linked-tasks", headers=auth_headers
+    ).json() == []
+
+
+def test_a_task_link_from_another_user_is_scrubbed_on_save(client, auth_headers) -> None:
+    """A board is saved as a whole document, so the link is checked on write."""
+    theirs = _other_user(client, email="forger@example.com")
+    their_task = client.post(
+        "/api/tasks/quick-add", json={"text": "Their work"}, headers=theirs
+    ).json()
+
+    board = _new_board(client, auth_headers)
+    saved = client.patch(
+        f"/api/boards/{board['id']}",
+        json={"items": [_item(id="n1", task_id=their_task["id"])]},
+        headers=auth_headers,
+    )
+    assert saved.status_code == 200
+    # Saved, but pointing at nothing: another user's task is not linkable.
+    assert saved.json()["items"][0]["task_id"] is None

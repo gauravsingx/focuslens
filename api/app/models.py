@@ -243,6 +243,17 @@ class Task(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
+    # Where this task was written, when it came from a sticky note rather than
+    # the quick-add box. The board keeps the other half of the link, as a
+    # task_id on the item itself, so the canvas can render a badge without
+    # querying per note. Deleting the board clears this but keeps the task:
+    # the work is still the user's, wherever it was first written down.
+    source_board_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("boards.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: The id of the board item, which lives inside that board's JSONB document.
+    source_item_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
     user: Mapped[User] = relationship(back_populates="tasks")
     project: Mapped[Project | None] = relationship(back_populates="tasks")
     sessions: Mapped[list[FocusSession]] = relationship(back_populates="task")

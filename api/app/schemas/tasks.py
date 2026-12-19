@@ -78,3 +78,6 @@ class TaskResponse(BaseModel):
     completed_at: datetime | None
     created_at: datetime
     project: ProjectResponse | None = None
+    #: Set when the task was written on a board rather than in the quick-add box.
+    source_board_id: uuid.UUID | None = None
+    source_item_id: str | None = None

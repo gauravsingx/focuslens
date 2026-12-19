@@ -48,6 +48,9 @@ export interface Task {
   completed_at: string | null
   created_at: string
   project: Project | null
+  /** Set when the task was written on a board rather than in the quick-add box. */
+  source_board_id?: string | null
+  source_item_id?: string | null
 }
 
 export interface TodaySummary {
@@ -161,6 +164,23 @@ export interface BoardItem {
   /** A key from lib/boardColors.ts. */
   color: string
   z: number
+  /** The task this sticky note was turned into, if any. */
+  task_id?: string | null
+}
+
+/** What the board needs to draw on a linked note: a badge and a tick.
+ *
+ *  Deliberately smaller than Task — the canvas asks for every linked note on
+ *  the board at once, and it only renders progress, not a task record.
+ */
+export interface LinkedTask {
+  id: string
+  title: string
+  status: TaskStatus
+  estimate_minutes: number | null
+  project_name: string | null
+  /** Minutes actually focused on this task, across every finished session. */
+  focused_minutes: number
 }
 
 export interface BoardSummary {

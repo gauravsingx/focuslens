@@ -30,6 +30,11 @@ class BoardItem(BaseModel):
     color: str = Field(default="butter", max_length=24)
     #: Draw order, low to high.
     z: int = Field(default=0, ge=0, le=100_000)
+    #: The task this note was turned into, if any. The server writes it; a
+    #: client may send it back untouched on the next save, and may clear it to
+    #: unlink, but it is checked against this user's tasks before it is stored,
+    #: so one user cannot point a note at another user's work.
+    task_id: uuid.UUID | None = None
 
     @field_validator("kind")
     @classmethod
@@ -37,6 +42,24 @@ class BoardItem(BaseModel):
         if value not in ITEM_KINDS:
             raise ValueError(f"Kind must be one of: {', '.join(ITEM_KINDS)}.")
         return value
+
+
+class LinkedTask(BaseModel):
+    """What a board needs to draw on a linked sticky note.
+
+    Deliberately not the full task: the canvas wants a badge and a tick, not a
+    task record, and this is fetched for every linked note on the board at once.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    status: str
+    estimate_minutes: int | None
+    project_name: str | None
+    #: Minutes actually focused on this task, across every finished session.
+    focused_minutes: int
 
 
 class BoardSummary(BaseModel):

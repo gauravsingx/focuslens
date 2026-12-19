@@ -11,11 +11,12 @@
  *    inverting every edit.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
+  Check,
   Circle,
   Copy,
   Hand,
@@ -23,18 +24,22 @@ import {
   MousePointer2,
   Minus,
   Plus,
+  Play,
   Redo2,
   Square,
+  SquareCheckBig,
   StickyNote,
   Trash2,
   Type,
   Undo2,
+  Unlink,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import { apiRequest } from '@/lib/api'
 import { BOARD_COLORS, boardColor } from '@/lib/boardColors'
-import type { Board, BoardItem, BoardItemKind } from '@/lib/types'
+import { useFocus } from '@/lib/focusContext'
+import type { Board, BoardItem, BoardItemKind, LinkedTask, Task } from '@/lib/types'
 
 const SAVE_AFTER_MS = 700
 const MIN_ZOOM = 0.25
@@ -92,6 +97,20 @@ export default function BoardCanvas() {
     enabled: Boolean(boardId),
   })
 
+  // Progress for every linked note, fetched for the whole board at once
+  // rather than per note.
+  const linkedQuery = useQuery({
+    queryKey: ['board-linked-tasks', boardId],
+    queryFn: () => apiRequest<LinkedTask[]>(`/boards/${boardId}/linked-tasks`),
+    enabled: Boolean(boardId),
+  })
+
+  const linkedByTaskId = useMemo(() => {
+    const map = new Map<string, LinkedTask>()
+    for (const task of linkedQuery.data ?? []) map.set(task.id, task)
+    return map
+  }, [linkedQuery.data])
+
   // Load the server's copy once; after that this component owns the canvas.
   useEffect(() => {
     if (boardQuery.data && !loaded) {
@@ -110,6 +129,36 @@ export default function BoardCanvas() {
     },
     onError: () => setSaving(false),
   })
+
+  const { startFocusOn, activeTaskId } = useFocus()
+
+  // A finished session changes focused minutes and often the task's status,
+  // so refresh the badges the moment the timer lets go of a task. Coming back
+  // to the board refetches too: TanStack Query revalidates on window focus.
+  const previousActive = useRef<string | null>(activeTaskId)
+  useEffect(() => {
+    if (previousActive.current && !activeTaskId) {
+      void queryClient.invalidateQueries({ queryKey: ['board-linked-tasks', boardId] })
+    }
+    previousActive.current = activeTaskId
+  }, [activeTaskId, boardId, queryClient])
+
+  const makeTask = useMutation({
+    mutationFn: (itemId: string) =>
+      apiRequest<LinkedTask>(`/boards/${boardId}/items/${itemId}/task`, { method: 'POST' }),
+    onSuccess: (task, itemId) => {
+      // The server wrote the link onto the board document; mirror it here so
+      // the badge appears at once instead of after the next refetch. This is
+      // not queued for save: the board on the server already has it.
+      setItems((current) =>
+        current.map((item) => (item.id === itemId ? { ...item, task_id: task.id } : item)),
+      )
+      void queryClient.invalidateQueries({ queryKey: ['board-linked-tasks', boardId] })
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      void queryClient.invalidateQueries({ queryKey: ['today'] })
+    },
+  })
+
 
   const queueSave = useCallback(
     (next: BoardItem[]) => {
@@ -140,6 +189,19 @@ export default function BoardCanvas() {
       queueSave(next)
     },
     [items, queueSave],
+  )
+
+  /** Unlink a note from its task, which is how "Make task" is undone.
+   *
+   *  The task itself is left alone on purpose: once it exists it is real work
+   *  with real sessions against it, and deleting it because a board changed
+   *  would throw that away. It goes through commit(), so Ctrl-Z relinks it.
+   */
+  const unlinkItem = useCallback(
+    (itemId: string) => {
+      commit(items.map((item) => (item.id === itemId ? { ...item, task_id: null } : item)))
+    },
+    [commit, items],
   )
 
   const undo = useCallback(() => {
@@ -177,6 +239,35 @@ export default function BoardCanvas() {
   const selected = useMemo(
     () => items.find((item) => item.id === selectedId) ?? null,
     [items, selectedId],
+  )
+
+  /** The task behind the selected note, if it has one and the server knows it. */
+  const selectedLink = selected?.task_id
+    ? (linkedByTaskId.get(selected.task_id) ?? null)
+    : null
+
+  /** Hand a linked note to the existing timer.
+   *
+   *  The panel only reads the id and the title off the task, so the rest is
+   *  filled from what the board already knows rather than fetching the whole
+   *  record back. Nothing here starts a second timer: it opens the one panel
+   *  the app has, pre-loaded with this task.
+   */
+  const startFocusOnLinked = useCallback(
+    (link: LinkedTask) => {
+      const task: Task = {
+        id: link.id,
+        title: link.title,
+        estimate_minutes: link.estimate_minutes,
+        status: link.status,
+        due_date: null,
+        completed_at: null,
+        created_at: new Date().toISOString(),
+        project: null,
+      }
+      startFocusOn(task)
+    },
+    [startFocusOn],
   )
 
   const topZ = useMemo(
@@ -548,6 +639,7 @@ export default function BoardCanvas() {
               <CanvasItem
                 key={item.id}
                 item={item}
+                linked={item.task_id ? (linkedByTaskId.get(item.task_id) ?? null) : null}
                 selected={item.id === selectedId}
                 editing={item.id === editingId}
                 onPointerDown={(event) => onItemPointerDown(event, item)}
@@ -595,6 +687,43 @@ export default function BoardCanvas() {
                 style={{ background: color.fill, borderColor: color.border }}
               />
             ))}
+            {selected.kind === 'note' && (
+              <>
+                <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+                {selectedLink ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => startFocusOnLinked(selectedLink)}
+                      className="flex min-h-touch items-center gap-1.5 rounded-full px-2.5
+                                 text-xs font-semibold text-accent-text
+                                 transition-colors hover:bg-accent-wash"
+                    >
+                      <Play className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                      Start focus
+                    </button>
+                    <IconButton
+                      icon={Unlink}
+                      label="Unlink from task"
+                      onClick={() => unlinkItem(selected.id)}
+                    />
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={makeTask.isPending || !selected.text.trim()}
+                    onClick={() => makeTask.mutate(selected.id)}
+                    className="flex min-h-touch items-center gap-1.5 rounded-full px-2.5
+                               text-xs font-semibold text-accent-text transition-colors
+                               hover:bg-accent-wash disabled:opacity-40"
+                  >
+                    <SquareCheckBig className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                    {makeTask.isPending ? 'Making…' : 'Make task'}
+                  </button>
+                )}
+              </>
+            )}
+
             <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
             <IconButton
               icon={Copy}
@@ -648,6 +777,7 @@ function IconButton({
 
 function CanvasItem({
   item,
+  linked,
   selected,
   editing,
   onPointerDown,
@@ -657,6 +787,8 @@ function CanvasItem({
   onResizePointerDown,
 }: {
   item: BoardItem
+  /** The task this note became, once the server has told us about it. */
+  linked: LinkedTask | null
   selected: boolean
   editing: boolean
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void
@@ -668,6 +800,7 @@ function CanvasItem({
   const color = boardColor(item.color)
   const textual = item.kind === 'note' || item.kind === 'text'
   const textRef = useRef<HTMLTextAreaElement>(null)
+  const done = linked?.status === 'done'
 
   // autoFocus alone is not enough: the pointerdown that created this item is
   // still settling, and the browser's own focus handling lands after it.
@@ -710,6 +843,11 @@ function CanvasItem({
         outline: selected ? '2px solid rgb(var(--accent))' : 'none',
         outlineOffset: '2px',
         cursor: 'move',
+        // A finished note stays on the board but stops competing for
+        // attention. Selecting it brings it back to full strength so it can
+        // still be read and edited.
+        opacity: done && !selected ? 0.5 : 1,
+        transition: 'opacity 150ms ease',
       }}
     >
       {textual &&
@@ -744,6 +882,38 @@ function CanvasItem({
           </p>
         ))}
 
+      {linked && (
+        <div
+          // Pinned to the foot of the note so it never covers the text, and
+          // kept out of the drag gesture's way: it is a label, not a control.
+          className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex flex-wrap
+                     items-center gap-1"
+          style={{ color: color.ink }}
+        >
+          {done && (
+            <Check
+              className="h-3.5 w-3.5 flex-none"
+              strokeWidth={3}
+              aria-hidden="true"
+            />
+          )}
+          {linked.project_name && <NoteTag>{linked.project_name}</NoteTag>}
+          {linked.focused_minutes > 0 ? (
+            <NoteTag>{formatMinutes(linked.focused_minutes)} focused</NoteTag>
+          ) : (
+            linked.estimate_minutes !== null && (
+              <NoteTag>{formatMinutes(linked.estimate_minutes)}</NoteTag>
+            )
+          )}
+          <span className="sr-only">
+            {done ? 'Task done.' : 'Linked to a task.'}
+            {linked.focused_minutes > 0
+              ? ` ${linked.focused_minutes} minutes focused.`
+              : ''}
+          </span>
+        </div>
+      )}
+
       {selected && (
         <button
           type="button"
@@ -759,4 +929,24 @@ function CanvasItem({
       )}
     </div>
   )
+}
+
+
+/** A small pill on a linked note. It borrows the note's own ink and sits on a
+ *  translucent white wash, so it reads on every sticky colour without needing
+ *  a palette of its own. */
+function NoteTag({ children }: { children: ReactNode }) {
+  return (
+    <span className="rounded-full bg-white/65 px-1.5 py-px text-[10px] font-semibold leading-4">
+      {children}
+    </span>
+  )
+}
+
+/** 45 -> "45m", 90 -> "1h 30m". Minutes are what the app counts in. */
+function formatMinutes(total: number): string {
+  if (total < 60) return `${total}m`
+  const hours = Math.floor(total / 60)
+  const minutes = total % 60
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`
 }

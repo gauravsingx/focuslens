@@ -30,6 +30,8 @@ _EXPORT_SQL = text(
         t.estimate_minutes                            AS task_estimate_minutes,
         t.status                                      AS task_status,
         p.name                                        AS project_name,
+        b.name                                        AS board_name,
+        t.source_item_id                              AS board_note_id,
         ci.finished                                   AS check_in_finished,
         ci.energy                                     AS check_in_energy,
         COALESCE(
@@ -44,6 +46,7 @@ _EXPORT_SQL = text(
     FROM focus_sessions fs
     LEFT JOIN tasks t            ON t.id = fs.task_id
     LEFT JOIN projects p         ON p.id = t.project_id
+    LEFT JOIN boards b           ON b.id = t.source_board_id
     LEFT JOIN check_ins ci       ON ci.session_id = fs.id
     LEFT JOIN session_quality sq ON sq.session_id = fs.id
     WHERE fs.user_id = :user_id
@@ -65,6 +68,9 @@ COLUMNS = [
     "task_estimate_minutes",
     "task_status",
     "project_name",
+    # Set when the task was written on a board rather than typed into quick-add.
+    "board_name",
+    "board_note_id",
     "check_in_finished",
     "check_in_energy",
     "distractions",
