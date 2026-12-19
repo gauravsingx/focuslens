@@ -65,23 +65,16 @@ export default function Login({ mode }: { mode: Mode }) {
           <Logo size={34} onSky />
         </div>
 
-        <p className="fl-badge fl-rise mt-9" style={{ '--d': '0.06s' } as React.CSSProperties}>
-          <span className="fl-badge-tag">Demo</span>
-          <span className="whitespace-nowrap font-medium text-onsky">
-            Four weeks of sample focus data
-          </span>
-        </p>
-
         <h1
-          className="fl-display fl-rise mt-6 text-center"
-          style={{ '--d': '0.12s' } as React.CSSProperties}
+          className="fl-display fl-rise mt-10 text-center"
+          style={{ '--d': '0.06s' } as React.CSSProperties}
         >
           {signingIn ? 'See when you actually focus best.' : 'Start measuring your focus.'}
         </h1>
 
         <p
           className="fl-rise mt-5 max-w-lg text-center text-[17px] leading-relaxed text-onsky-soft"
-          style={{ '--d': '0.18s' } as React.CSSProperties}
+          style={{ '--d': '0.12s' } as React.CSSProperties}
         >
           FocusLens turns your work habits into data and explains them in plain language —
           your best hours, how far your estimates drift, and what breaks your concentration.
@@ -90,7 +83,7 @@ export default function Login({ mode }: { mode: Mode }) {
         <form
           onSubmit={handleSubmit}
           className="fl-card fl-rise mt-9 flex w-full max-w-sm flex-col gap-4 p-6"
-          style={{ '--d': '0.24s' } as React.CSSProperties}
+          style={{ '--d': '0.18s' } as React.CSSProperties}
         >
           {mode === 'signup' && (
             <label className="flex flex-col gap-1.5">
@@ -166,14 +159,14 @@ export default function Login({ mode }: { mode: Mode }) {
 
         <p
           className="fl-rise mt-6 text-center text-[13.5px] text-ink-muted"
-          style={{ '--d': '0.3s' } as React.CSSProperties}
+          style={{ '--d': '0.24s' } as React.CSSProperties}
         >
           No credit card · Your data stays yours · Export to CSV any time
         </p>
 
         <p
           className="fl-rise mt-5 text-center text-sm text-ink-soft"
-          style={{ '--d': '0.34s' } as React.CSSProperties}
+          style={{ '--d': '0.28s' } as React.CSSProperties}
         >
           {signingIn ? (
             <>

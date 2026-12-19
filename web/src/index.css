@@ -359,13 +359,7 @@
       0 6px 14px -6px rgba(19, 20, 37, 0.30);
   }
 
-  /* The pill above the headline: "New / four weeks of sample data". */
-  .fl-badge {
-    @apply inline-flex items-center gap-2 overflow-hidden rounded-full bg-white/80
-           py-1.5 pl-1.5 pr-4 text-[13.5px] text-onsky-soft backdrop-blur-sm;
-    box-shadow: inset 0 0 0 1px rgba(19, 20, 37, 0.14);
-  }
-
+  /* A small pill that tags a name, such as the project a note belongs to. */
   .fl-badge-tag {
     @apply rounded-full bg-accent-wash px-2.5 py-0.5 text-[12.5px] font-semibold
            text-accent-text;
