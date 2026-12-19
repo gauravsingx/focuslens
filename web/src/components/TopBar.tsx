@@ -1,4 +1,4 @@
-/** The app bar: a breadcrumb, break reminders, the timer pill and the theme switch.
+/** The app bar: a breadcrumb, break reminders and the timer pill.
  *
  * The title reads as "FocusLens / Today" rather than just "Today", so the
  * current screen is always placed inside the app rather than floating.
@@ -11,7 +11,6 @@ import type { ReactNode } from 'react'
 import { Menu } from 'lucide-react'
 
 import { RemindersMenu } from '@/components/RemindersMenu'
-import { ThemeToggle } from '@/components/ThemeToggle'
 
 interface TopBarProps {
   title: string
@@ -48,8 +47,6 @@ export function TopBar({ title, onOpenMenu, timerSlot }: TopBarProps) {
         <RemindersMenu />
 
         {timerSlot}
-
-        <ThemeToggle />
       </div>
     </header>
   )

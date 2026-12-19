@@ -20,6 +20,8 @@ interface FocusContextValue {
   panelOpen: boolean
   openPanel: () => void
   closePanel: () => void
+  /** The pill in the top bar: pressing it again puts the panel away. */
+  togglePanel: () => void
   pendingTask: Task | null
   /** Open the panel pre-loaded with a task, from a task card's play button. */
   startFocusOn: (task: Task) => void
@@ -56,6 +58,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       panelOpen,
       openPanel: () => setPanelOpen(true),
       closePanel: () => setPanelOpen(false),
+      togglePanel: () => setPanelOpen((value) => !value),
       pendingTask,
       startFocusOn,
       notifyOnEnd,

@@ -29,8 +29,8 @@ export function AppShell({
   const {
     controller,
     panelOpen,
-    openPanel,
     closePanel,
+    togglePanel,
     pendingTask,
     notifyOnEnd,
     setNotifyOnEnd,
@@ -49,7 +49,7 @@ export function AppShell({
         <TopBar
           title={title}
           onOpenMenu={() => setMenuOpen(true)}
-          timerSlot={<TimerPill controller={controller} onOpen={openPanel} />}
+          timerSlot={<TimerPill controller={controller} onOpen={togglePanel} />}
         />
 
         <main

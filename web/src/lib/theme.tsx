@@ -2,7 +2,9 @@
  *
  * There are seven palettes plus "system". The token blocks live in index.css
  * under `[data-theme='…']`; this file only decides which one is on. "system"
- * follows the OS between Light and Dark and is the default.
+ * follows the OS between Light and Dark, but it is not the default: a new
+ * visitor gets Light, so the app looks the same to everyone until they choose
+ * otherwise. Someone who wants the OS to decide can still pick System.
  *
  * The attribute goes on <html>, which is also where index.html's inline
  * script puts it before first paint, so nobody sees the wrong theme flash.
@@ -140,9 +142,9 @@ function storedChoice(): ThemeChoice {
     const saved = localStorage.getItem(THEME_STORAGE_KEY)
     if (isThemeChoice(saved)) return saved
   } catch {
-    // Private mode or storage disabled: fall back to following the system.
+    // Private mode or storage disabled: nothing was ever chosen here.
   }
-  return 'system'
+  return 'light'
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

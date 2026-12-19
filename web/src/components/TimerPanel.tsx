@@ -4,7 +4,7 @@
  * It renders whatever the controller reports and sends actions back; it holds no
  * timing state of its own beyond the user's not-yet-started settings.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bell, BellOff, Check, Pause, Play, Plus, Square, Volume2, X } from 'lucide-react'
 
 import { useTicker } from '@/hooks/useTicker'
@@ -53,6 +53,7 @@ export function TimerPanel({
   const [sound, setSound] = useState<SoundKey>(user.default_sound)
   const [volume, setVolume] = useState(0.5)
   const [soundBlocked, setSoundBlocked] = useState(false)
+  const panelRef = useRef<HTMLElement | null>(null)
 
   useTicker(session?.status === 'active')
 
@@ -68,6 +69,24 @@ export function TimerPanel({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  // Clicking away closes it too. On a phone the scrim below catches this, but
+  // on a desktop the panel floats over a live page with nothing behind it, so
+  // the only way out used to be Esc or the X.
+  //
+  // The pill that opens the panel is excluded: it toggles, and without this
+  // the same click would close the panel here and reopen it there.
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (panelRef.current?.contains(target as Node)) return
+      if (target?.closest('[data-timer-toggle]')) return
+      onClose()
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
   }, [open, onClose])
 
   if (!open) return null
@@ -122,6 +141,7 @@ export function TimerPanel({
       />
 
       <section
+        ref={panelRef}
         role="dialog"
         aria-label="Focus timer"
         className="fixed inset-x-3 top-16 z-50 animate-fade-in rounded-popover border border-line

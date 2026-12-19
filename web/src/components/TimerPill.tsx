@@ -24,6 +24,7 @@ export function TimerPill({ controller, onOpen }: TimerPillProps) {
       <button
         type="button"
         onClick={onOpen}
+        data-timer-toggle=""
         className="fl-btn-secondary px-3"
         aria-label="Open the focus timer"
       >
@@ -41,6 +42,7 @@ export function TimerPill({ controller, onOpen }: TimerPillProps) {
     <button
       type="button"
       onClick={onOpen}
+      data-timer-toggle=""
       aria-label={`${paused ? 'Paused' : 'Focusing'}, ${display} ${
         remaining === null ? 'elapsed' : 'remaining'
       }. Open the focus timer.`}
