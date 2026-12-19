@@ -17,6 +17,7 @@ from app.schemas.boards import (
     BoardUpdate,
     LinkedNote,
     LinkedTask,
+    SendToNote,
 )
 from app.services.quick_add import parse_quick_add
 from app.services.timeutil import today_for_user
@@ -325,24 +326,28 @@ def read_linked_notes(
     response_model=LinkedNote,
     status_code=status.HTTP_201_CREATED,
 )
-def save_item_to_notes(
+def send_item_to_notes(
     board_id: uuid.UUID,
     item_id: str,
     current_user: CurrentUser,
     db: DbSession,
+    payload: SendToNote | None = None,
 ) -> LinkedNote:
-    """Save a sticky note into Notes, where it can be written properly.
+    """Send a sticky note into Notes, to a note the user picks.
 
     A sticky is a fragment on a canvas you have to remember to go back to. Some
     of what lands there is work to do, which becomes a task; the rest is
     thinking worth keeping, which belongs in Notes, filed under a project and
     searchable. This is that second door.
 
-    A ``#project`` tag on the first line files the note, the same tag the
-    quick-add box and Make task already use. Idempotent, like Make task: a
-    second press returns the note that exists rather than making another.
+    With a ``note_id`` the sticky is appended to that note, after a blank line,
+    so it joins writing that is already there rather than starting a page of
+    its own. Without one a new note is made, and a ``#project`` tag on the
+    first line files it -- the same tag the quick-add box and Make task use.
+    Making a new note is idempotent: pressing twice gives back the same note.
     """
     board = _owned(db, current_user.id, board_id)
+    target_id = payload.note_id if payload else None
 
     items = [dict(item) for item in board.items if isinstance(item, dict)]
     index = next((i for i, item in enumerate(items) if item.get("id") == item_id), None)
@@ -351,6 +356,32 @@ def save_item_to_notes(
             status_code=status.HTTP_404_NOT_FOUND, detail="That note is not on this board."
         )
     item = items[index]
+
+    raw = item.get("text", "").strip()
+    if not raw:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Write something on the note first -- its text becomes the note.",
+        )
+
+    if target_id is not None:
+        target = db.scalar(
+            select(Note).where(Note.id == target_id, Note.user_id == current_user.id)
+        )
+        if target is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="That note was not found."
+            )
+        # A blank line between, so the sticky reads as its own paragraph and
+        # whatever was already written keeps its shape.
+        target.body = f"{target.body.rstrip()}\n\n{raw}" if target.body.strip() else raw
+        target.updated_at = func.now()
+        items[index]["note_id"] = str(target.id)
+        board.items = items
+        board.updated_at = func.now()
+        db.commit()
+        db.refresh(target)
+        return _as_linked_note(target)
 
     existing_id = item.get("note_id")
     if existing_id:
@@ -362,7 +393,6 @@ def save_item_to_notes(
         if existing is not None:
             return _as_linked_note(existing)
 
-    raw = item.get("text", "").strip()
     # The first line names the note and the rest becomes its body, which is how
     # people already write a sticky: a heading, then the thinking under it.
     # Only that first line goes through the parser, to pull out a #project tag

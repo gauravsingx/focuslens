@@ -85,6 +85,7 @@ def create_note(payload: NoteCreate, current_user: CurrentUser, db: DbSession) -
         project_id=payload.project_id,
         pinned=payload.pinned,
         theme=payload.theme,
+        font=payload.font,
     )
     db.add(note)
     db.commit()

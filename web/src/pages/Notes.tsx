@@ -16,6 +16,7 @@ import { Check, Palette, Pin, PinOff, Plus, Search, Trash2, X } from 'lucide-rea
 
 import { ProjectDot } from '@/components/Chips'
 import { apiRequest } from '@/lib/api'
+import { FONTS, fontScale, fontStack } from '@/lib/fonts'
 import { useAuth } from '@/lib/auth'
 import { NOTE_THEMES, noteTheme } from '@/lib/noteThemes'
 import type { Note, Project } from '@/lib/types'
@@ -342,8 +343,12 @@ export default function Notes() {
         {/* ---- the editor ---- */}
         {selected && draft ? (
           <div
+            // Tall enough to write in rather than to jot in, and it grows with
+            // the window: on a laptop the box now reaches most of the way down
+            // the screen instead of stopping short at a fixed height.
             className="fl-note-surface flex min-h-[560px] flex-col rounded-card border p-5
-                       shadow-card transition-colors duration-300"
+                       shadow-card transition-colors duration-300
+                       lg:min-h-[calc(100vh-13rem)]"
             style={{
               background: theme.surface,
               borderColor: theme.border,
@@ -358,7 +363,7 @@ export default function Notes() {
             <input
               className="w-full border-0 bg-transparent p-0 text-xl font-semibold tracking-tight
                          outline-none"
-              style={{ color: theme.ink }}
+              style={{ color: theme.ink, fontFamily: fontStack(selected.font) }}
               value={draft.title}
               placeholder="Title"
               aria-label="Note title"
@@ -450,7 +455,7 @@ export default function Notes() {
               <div
                 id="note-theme-picker"
                 role="radiogroup"
-                aria-label="Note background"
+                aria-label="Note background and typeface"
                 className="mt-4 flex flex-wrap gap-2 rounded-frame border p-3"
                 style={{ borderColor: theme.border }}
               >
@@ -491,13 +496,54 @@ export default function Notes() {
                     </button>
                   )
                 })}
+
+                <div
+                  className="mt-1 flex w-full flex-wrap items-center gap-2 border-t pt-3"
+                  style={{ borderColor: theme.border }}
+                >
+                  <span className="text-xs" style={{ color: theme.inkMuted }}>
+                    Typeface
+                  </span>
+                  {FONTS.map((option) => {
+                    const chosen = option.key === (selected.font ?? 'sans')
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={chosen}
+                        aria-label={`${option.label} typeface`}
+                        onClick={() =>
+                          patch.mutate({ id: selected.id, changes: { font: option.key } })
+                        }
+                        className="flex min-h-touch items-center gap-2 rounded-control border
+                                   px-2.5 py-1.5 text-xs font-medium transition-transform
+                                   active:scale-[0.97] focus-visible:ring-2
+                                   focus-visible:ring-accent"
+                        style={{
+                          borderColor: chosen ? theme.ink : theme.border,
+                          color: theme.ink,
+                          fontFamily: option.stack,
+                        }}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             )}
 
             <textarea
-              className="mt-4 min-h-[380px] w-full flex-1 resize-none border-0 bg-transparent p-0
+              className="mt-4 min-h-[420px] w-full flex-1 resize-none border-0 bg-transparent p-0
                          text-[15px] leading-relaxed outline-none"
-              style={{ color: theme.ink }}
+              style={{
+                color: theme.ink,
+                fontFamily: fontStack(selected.font),
+                fontSize: fontScale(selected.font) === 1
+                  ? undefined
+                  : `${fontScale(selected.font)}em`,
+              }}
               value={draft.body}
               aria-label="Note text"
               placeholder="Write anything — what worked, what broke your focus, what to try next."

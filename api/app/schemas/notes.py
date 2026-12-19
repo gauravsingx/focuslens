@@ -6,7 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models import NOTE_THEMES
+from app.models import FONTS, NOTE_THEMES
 from app.schemas.projects import ProjectResponse
 
 MAX_BODY = 20_000
@@ -22,12 +22,19 @@ def _known_theme(value: str) -> str:
     return value
 
 
+def _known_font(value: str) -> str:
+    if value not in FONTS:
+        raise ValueError(f"Font must be one of: {', '.join(FONTS)}.")
+    return value
+
+
 class NoteCreate(BaseModel):
     title: str = Field(default="", max_length=200)
     body: str = Field(default="", max_length=MAX_BODY)
     project_id: uuid.UUID | None = None
     pinned: bool = False
     theme: str = "plain"
+    font: str = "sans"
 
     @field_validator("title", "body")
     @classmethod
@@ -38,6 +45,11 @@ class NoteCreate(BaseModel):
     @classmethod
     def known_theme(cls, value: str) -> str:
         return _known_theme(value)
+
+    @field_validator("font")
+    @classmethod
+    def known_font(cls, value: str) -> str:
+        return _known_font(value)
 
 
 class NoteUpdate(BaseModel):
@@ -50,6 +62,7 @@ class NoteUpdate(BaseModel):
     project_id: uuid.UUID | None = None
     pinned: bool | None = None
     theme: str | None = None
+    font: str | None = None
 
     @field_validator("title", "body")
     @classmethod
@@ -61,6 +74,11 @@ class NoteUpdate(BaseModel):
     def known_theme(cls, value: str | None) -> str | None:
         return None if value is None else _known_theme(value)
 
+    @field_validator("font")
+    @classmethod
+    def known_font(cls, value: str | None) -> str | None:
+        return None if value is None else _known_font(value)
+
 
 class NoteResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -70,6 +88,7 @@ class NoteResponse(BaseModel):
     body: str
     pinned: bool
     theme: str
+    font: str
     created_at: datetime
     updated_at: datetime
     project: ProjectResponse | None = None

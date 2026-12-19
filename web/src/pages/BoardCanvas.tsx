@@ -39,6 +39,8 @@ import type { LucideIcon } from 'lucide-react'
 
 import { apiRequest } from '@/lib/api'
 import { BOARD_COLORS, boardColor } from '@/lib/boardColors'
+import { FONTS, fontScale, fontStack } from '@/lib/fonts'
+import { SendToNoteDialog } from '@/components/SendToNoteDialog'
 import { useFocus } from '@/lib/focusContext'
 import type {
   Board,
@@ -122,6 +124,11 @@ export default function BoardCanvas() {
   // The notes any sticky has been saved into. Fetched for the board at once,
   // like the tasks, and used only to confirm the note still exists -- a note
   // deleted from the Notes page should not leave a dead link on the canvas.
+  // The sticky the "Send to a note" dialog is open for, held by id rather
+  // than read off the selection: the dialog is a modal, and a click inside it
+  // must not depend on the canvas behind it keeping anything selected.
+  const [sendingItemId, setSendingItemId] = useState<string | null>(null)
+
   const linkedNotesQuery = useQuery({
     queryKey: ['board-linked-notes', boardId],
     queryFn: () => apiRequest<LinkedNote[]>(`/boards/${boardId}/linked-notes`),
@@ -240,11 +247,15 @@ export default function BoardCanvas() {
    *  thinking worth keeping. A sticky can be both, so this never clears the
    *  task link, and the note it creates is a real note from then on.
    */
-  const saveToNotes = useMutation({
-    mutationFn: (itemId: string) =>
-      apiRequest<LinkedNote>(`/boards/${boardId}/items/${itemId}/note`, { method: 'POST' }),
+  const sendToNote = useMutation({
+    mutationFn: ({ itemId, noteId }: { itemId: string; noteId: string | null }) =>
+      apiRequest<LinkedNote>(`/boards/${boardId}/items/${itemId}/note`, {
+        method: 'POST',
+        body: { note_id: noteId },
+      }),
     onMutate: cancelQueuedSave,
-    onSuccess: (note, itemId) => {
+    onSuccess: (note, { itemId }) => {
+      setSendingItemId(null)
       recordLink(itemId, 'note_id', note.id)
       void queryClient.invalidateQueries({ queryKey: ['board-linked-notes', boardId] })
       void queryClient.invalidateQueries({ queryKey: ['notes'] })
@@ -340,6 +351,8 @@ export default function BoardCanvas() {
   const selectedLink = selected?.task_id
     ? (linkedByTaskId.get(selected.task_id) ?? null)
     : null
+
+  const sendingItem = items.find((item) => item.id === sendingItemId) ?? null
 
   /** The note behind the selected sticky, if it has one that still exists. */
   const selectedNote = selected?.note_id
@@ -807,6 +820,31 @@ export default function BoardCanvas() {
                 style={{ background: color.fill, borderColor: color.border }}
               />
             ))}
+            {selected.kind !== 'rect' && selected.kind !== 'ellipse' && (
+              <>
+                <span className="mx-1 h-5 w-px flex-none bg-line" aria-hidden="true" />
+                {FONTS.map((font) => (
+                  <button
+                    key={font.key}
+                    type="button"
+                    title={font.label}
+                    aria-label={`${font.label} typeface`}
+                    aria-pressed={(selected.font ?? 'sans') === font.key}
+                    onClick={() => updateItem(selected.id, { font: font.key })}
+                    style={{ fontFamily: font.stack }}
+                    className={`flex h-8 w-8 flex-none items-center justify-center rounded-full
+                                text-sm leading-none transition-colors ${
+                                  (selected.font ?? 'sans') === font.key
+                                    ? 'bg-accent-wash text-accent-text'
+                                    : 'text-ink-muted hover:bg-page'
+                                }`}
+                  >
+                    {font.sample}
+                  </button>
+                ))}
+              </>
+            )}
+
             {selected.kind === 'note' && (
               <>
                 <span className="mx-1 h-5 w-px flex-none bg-line" aria-hidden="true" />
@@ -863,14 +901,14 @@ export default function BoardCanvas() {
                 ) : (
                   <button
                     type="button"
-                    disabled={saveToNotes.isPending || !selected.text.trim()}
-                    onClick={() => saveToNotes.mutate(selected.id)}
+                    disabled={!selected.text.trim()}
+                    onClick={() => setSendingItemId(selected.id)}
                     className="flex min-h-touch flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5
                                text-xs font-semibold text-accent-text transition-colors
                                hover:bg-accent-wash disabled:opacity-40"
                   >
                     <FileText className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
-                    {saveToNotes.isPending ? 'Saving…' : 'Save to Notes'}
+                    Send to a note
                   </button>
                 )}
               </>
@@ -891,6 +929,18 @@ export default function BoardCanvas() {
           </div>
         )}
       </div>
+
+      {/* Outside the canvas surface on purpose: a pointerdown anywhere inside
+          it clears the selection, which would pull this modal out from under
+          the click that was meant for it. */}
+      {sendingItem && (
+        <SendToNoteDialog
+          preview={sendingItem.text}
+          pending={sendToNote.isPending}
+          onClose={() => setSendingItemId(null)}
+          onSend={(noteId) => sendToNote.mutate({ itemId: sendingItem.id, noteId })}
+        />
+      )}
     </div>
   )
 }
@@ -970,6 +1020,13 @@ function CanvasItem({
     return () => cancelAnimationFrame(frame)
   }, [editing])
 
+  // The face the item is written in. Marker is drawn much smaller than the
+  // others at the same size, so it is scaled up to sit level with them.
+  const textStyle = {
+    fontFamily: fontStack(item.font),
+    fontSize: fontScale(item.font) === 1 ? undefined : `${fontScale(item.font)}em`,
+  }
+
   const shape =
     item.kind === 'ellipse'
       ? 'rounded-full'
@@ -1020,14 +1077,14 @@ function CanvasItem({
             className={`h-full w-full resize-none border-0 bg-transparent p-2.5 outline-none ${
               item.kind === 'text' ? 'text-[17px] font-semibold' : 'text-sm'
             }`}
-            style={{ color: item.kind === 'text' ? 'rgb(var(--ink))' : color.ink }}
+            style={{ ...textStyle, color: item.kind === 'text' ? 'rgb(var(--ink))' : color.ink }}
           />
         ) : (
           <p
             className={`h-full w-full overflow-hidden whitespace-pre-wrap break-words p-2.5 ${
               item.kind === 'text' ? 'text-[17px] font-semibold' : 'text-sm'
             }`}
-            style={{ color: item.kind === 'text' ? 'rgb(var(--ink))' : color.ink }}
+            style={{ ...textStyle, color: item.kind === 'text' ? 'rgb(var(--ink))' : color.ink }}
           >
             {item.text || (
               <span className="opacity-50">

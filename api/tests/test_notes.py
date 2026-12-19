@@ -207,3 +207,28 @@ def test_project_id_wins_over_unfiled(client: TestClient, auth_headers) -> None:
         f"/api/notes?project_id={project}&unfiled=true", headers=auth_headers
     ).json()
     assert [n["title"] for n in listed] == ["Filed"]
+
+
+def test_a_note_can_be_written_in_another_face(client: TestClient, auth_headers) -> None:
+    note = client.post(
+        "/api/notes", json={"title": "Serif", "font": "serif"}, headers=auth_headers
+    ).json()
+    assert note["font"] == "serif"
+
+    changed = client.patch(
+        f"/api/notes/{note['id']}", json={"font": "marker"}, headers=auth_headers
+    )
+    assert changed.status_code == 200
+    assert changed.json()["font"] == "marker"
+
+
+def test_a_note_font_defaults_to_sans(client: TestClient, auth_headers) -> None:
+    note = client.post("/api/notes", json={"title": "Plain"}, headers=auth_headers).json()
+    assert note["font"] == "sans"
+
+
+def test_an_unknown_font_is_refused(client: TestClient, auth_headers) -> None:
+    refused = client.post(
+        "/api/notes", json={"title": "Nope", "font": "comic"}, headers=auth_headers
+    )
+    assert refused.status_code == 422

@@ -32,6 +32,8 @@ export interface Note {
   title: string
   body: string
   pinned: boolean
+  /** A key from fonts.ts; unknown values fall back to 'sans'. */
+  font: string
   /** A key from noteThemes.ts; unknown values fall back to 'plain'. */
   theme: string
   created_at: string
@@ -166,8 +168,10 @@ export interface BoardItem {
   z: number
   /** The task this sticky note was turned into, if any. */
   task_id?: string | null
-  /** The note this sticky note was saved into, if any. */
+  /** The note this sticky note was last sent to, if any. */
   note_id?: string | null
+  /** A key from lib/fonts.ts; unknown values fall back to 'sans'. */
+  font?: string
 }
 
 /** What the board needs to draw on a linked note: a badge and a tick.

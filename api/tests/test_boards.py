@@ -468,3 +468,100 @@ def test_a_sticky_can_be_both_a_task_and_a_note(client, auth_headers) -> None:
     item = client.get(f"/api/boards/{board['id']}", headers=auth_headers).json()["items"][0]
     assert item["task_id"] == task["id"]
     assert item["note_id"] == note["id"], "making the note kept the task link"
+
+
+# --- Sending a sticky to a note the user picks ----------------------------
+
+
+def test_a_sticky_is_appended_to_the_note_you_choose(client, auth_headers) -> None:
+    target = client.post(
+        "/api/notes",
+        json={"title": "Study log", "body": "Monday: read chapter 3."},
+        headers=auth_headers,
+    ).json()
+    board = _board_with_note(client, auth_headers, "The lock waits on the index.")
+
+    sent = client.post(
+        f"/api/boards/{board['id']}/items/n1/note",
+        json={"note_id": target["id"]},
+        headers=auth_headers,
+    )
+    assert sent.status_code == 201
+    assert sent.json()["id"] == target["id"], "no new note was made"
+
+    after = _fetch_note(client, auth_headers, target["id"])
+    assert after["body"] == "Monday: read chapter 3.\n\nThe lock waits on the index.", (
+        "the sticky joins what was already written, as its own paragraph"
+    )
+    assert len(client.get("/api/notes", headers=auth_headers).json()) == 1
+
+
+def test_sending_to_an_empty_note_does_not_leave_a_blank_line(client, auth_headers) -> None:
+    target = client.post("/api/notes", json={"title": "Empty"}, headers=auth_headers).json()
+    board = _board_with_note(client, auth_headers, "First thought")
+    client.post(
+        f"/api/boards/{board['id']}/items/n1/note",
+        json={"note_id": target["id"]},
+        headers=auth_headers,
+    )
+    assert _fetch_note(client, auth_headers, target["id"])["body"] == "First thought"
+
+
+def test_the_board_records_which_note_a_sticky_was_sent_to(client, auth_headers) -> None:
+    target = client.post("/api/notes", json={"title": "Log"}, headers=auth_headers).json()
+    board = _board_with_note(client, auth_headers, "Something")
+    client.post(
+        f"/api/boards/{board['id']}/items/n1/note",
+        json={"note_id": target["id"]},
+        headers=auth_headers,
+    )
+    item = client.get(f"/api/boards/{board['id']}", headers=auth_headers).json()["items"][0]
+    assert item["note_id"] == target["id"]
+
+
+def test_a_sticky_cannot_be_sent_into_another_users_note(client, auth_headers) -> None:
+    theirs = _other_user(client, email="target@example.com")
+    their_note = client.post(
+        "/api/notes", json={"title": "Private", "body": "Mine"}, headers=theirs
+    ).json()
+    board = _board_with_note(client, auth_headers, "Trying it on")
+
+    refused = client.post(
+        f"/api/boards/{board['id']}/items/n1/note",
+        json={"note_id": their_note["id"]},
+        headers=auth_headers,
+    )
+    assert refused.status_code == 404
+    assert _fetch_note(client, theirs, their_note["id"])["body"] == "Mine", "untouched"
+
+
+def test_sending_twice_appends_twice(client, auth_headers) -> None:
+    """Unlike making a new note, sending into one is a deliberate act each time."""
+    target = client.post("/api/notes", json={"title": "Log"}, headers=auth_headers).json()
+    board = _board_with_note(client, auth_headers, "Same thought")
+    for _ in range(2):
+        client.post(
+            f"/api/boards/{board['id']}/items/n1/note",
+            json={"note_id": target["id"]},
+            headers=auth_headers,
+        )
+    assert _fetch_note(client, auth_headers, target["id"])["body"] == (
+        "Same thought\n\nSame thought"
+    )
+
+
+def test_a_sticky_carries_a_font(client, auth_headers) -> None:
+    board = _new_board(client, auth_headers)
+    saved = client.patch(
+        f"/api/boards/{board['id']}",
+        json={"items": [_item(id="n1", font="marker")]},
+        headers=auth_headers,
+    )
+    assert saved.json()["items"][0]["font"] == "marker"
+    assert _new_board(client, auth_headers, name="Plain")["items"] == []
+
+
+def test_a_sticky_font_defaults_to_sans(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "No font given")
+    item = client.get(f"/api/boards/{board['id']}", headers=auth_headers).json()["items"][0]
+    assert item["font"] == "sans"

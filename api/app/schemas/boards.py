@@ -28,6 +28,9 @@ class BoardItem(BaseModel):
     height: float = Field(ge=8, le=20_000)
     text: str = Field(default="", max_length=MAX_ITEM_TEXT)
     color: str = Field(default="butter", max_length=24)
+    #: A key from ``app.models.FONTS``. Unknown values fall back to sans on
+    #: the client rather than being rejected, so an older board still opens.
+    font: str = Field(default="sans", max_length=16)
     #: Draw order, low to high.
     z: int = Field(default=0, ge=0, le=100_000)
     #: The task this note was turned into, if any. The server writes it; a
@@ -64,6 +67,17 @@ class LinkedTask(BaseModel):
     project_name: str | None
     #: Minutes actually focused on this task, across every finished session.
     focused_minutes: int
+
+
+class SendToNote(BaseModel):
+    """Where a sticky should land.
+
+    ``note_id`` names an existing note to append to; leaving it out makes a
+    new note instead. The id is checked against the user's own notes before
+    anything is written to it.
+    """
+
+    note_id: uuid.UUID | None = None
 
 
 class LinkedNote(BaseModel):

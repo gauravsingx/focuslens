@@ -40,6 +40,10 @@ SOUNDS = ("off", "rain", "brown_noise", "lofi", "waves", "cafe")
 # Note backgrounds. Stored as a key rather than colours so the look can be
 # retuned in CSS without a migration, and so a note reads the same on any client.
 NOTE_THEMES = ("plain", "nature", "cozy", "ocean", "dusk", "paper")
+# Typefaces a note or a sticky can be written in. Stored as a key for the same
+# reason as the themes: the actual font stack belongs in CSS, where it can be
+# changed without touching anyone's data.
+FONTS = ("sans", "serif", "mono", "marker")
 
 
 def _uuid_pk() -> Mapped[uuid.UUID]:
@@ -204,6 +208,8 @@ class Note(Base):
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
     pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     theme: Mapped[str] = mapped_column(String(16), nullable=False, server_default="plain")
+    #: A key from :data:`FONTS`. Notes written before this existed read "sans".
+    font: Mapped[str] = mapped_column(String(16), nullable=False, server_default="sans")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
