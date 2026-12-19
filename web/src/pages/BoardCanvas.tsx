@@ -207,16 +207,24 @@ export default function BoardCanvas() {
   })
 
 
-  const queueSave = useCallback(
-    (next: BoardItem[]) => {
-      setSaving(true)
-      if (saveTimer.current) window.clearTimeout(saveTimer.current)
-      saveTimer.current = window.setTimeout(() => {
-        save.mutate({ items: next })
-      }, SAVE_AFTER_MS)
-    },
-    [save],
-  )
+  // What the canvas holds right now, for the debounced save to read when it
+  // finally fires. It must not send the snapshot it was handed: a link written
+  // by the server in the meantime -- Make task, Save to Notes -- lands in state
+  // without going through queueSave, and an older snapshot would wipe it back
+  // off the board. Whoever queued the save wanted the canvas saved, not that
+  // particular version of it.
+  const itemsRef = useRef(items)
+  useEffect(() => {
+    itemsRef.current = items
+  }, [items])
+
+  const queueSave = useCallback(() => {
+    setSaving(true)
+    if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      save.mutate({ items: itemsRef.current })
+    }, SAVE_AFTER_MS)
+  }, [save])
 
   useEffect(() => {
     return () => {
@@ -233,7 +241,7 @@ export default function BoardCanvas() {
         setHistoryTick((n) => n + 1)
       }
       setItems(next)
-      queueSave(next)
+      queueSave()
     },
     [items, queueSave],
   )
@@ -269,7 +277,7 @@ export default function BoardCanvas() {
     if (!previous) return
     future.current = [items, ...future.current.slice(0, 49)]
     setItems(previous)
-    queueSave(previous)
+    queueSave()
     setHistoryTick((n) => n + 1)
   }, [items, queueSave])
 
@@ -279,7 +287,7 @@ export default function BoardCanvas() {
     past.current = [...past.current, items]
     future.current = rest
     setItems(next)
-    queueSave(next)
+    queueSave()
     setHistoryTick((n) => n + 1)
   }, [items, queueSave])
 
@@ -528,10 +536,7 @@ export default function BoardCanvas() {
       past.current = [...past.current.slice(-49), items]
       future.current = []
       setHistoryTick((n) => n + 1)
-      setItems((current) => {
-        queueSave(current)
-        return current
-      })
+      queueSave()
     }
   }
 
