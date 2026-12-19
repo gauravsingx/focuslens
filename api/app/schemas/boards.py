@@ -86,11 +86,21 @@ class BoardResponse(BaseModel):
 
 class BoardCreate(BaseModel):
     name: str = Field(default="Untitled board", max_length=120)
+    #: A starting canvas, which is how templates arrive. They are ordinary
+    #: items, so a board made from one is an ordinary board immediately after.
+    items: list[BoardItem] = Field(default_factory=list)
 
     @field_validator("name")
     @classmethod
     def strip_name(cls, value: str) -> str:
         return value.strip() or "Untitled board"
+
+    @field_validator("items")
+    @classmethod
+    def not_too_many(cls, value: list[BoardItem]) -> list[BoardItem]:
+        if len(value) > MAX_ITEMS:
+            raise ValueError(f"A board holds at most {MAX_ITEMS} items.")
+        return value
 
 
 class BoardUpdate(BaseModel):

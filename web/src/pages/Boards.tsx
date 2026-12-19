@@ -1,12 +1,13 @@
 /** The list of boards. Opening one goes to the canvas. */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Frame, Plus, Trash2 } from 'lucide-react'
 
 import { EmptyState, ErrorState, LoadingRows } from '@/components/AppShell'
+import { NewBoardDialog } from '@/components/NewBoardDialog'
 import { apiRequest } from '@/lib/api'
-import type { Board, BoardSummary } from '@/lib/types'
+import type { BoardSummary } from '@/lib/types'
 
 function editedLabel(iso: string): string {
   const when = new Date(iso)
@@ -17,9 +18,9 @@ function editedLabel(iso: string): string {
 }
 
 export default function Boards() {
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
 
   const boardsQuery = useQuery({
     queryKey: ['boards'],
@@ -29,15 +30,6 @@ export default function Boards() {
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: ['boards'] })
   }
-
-  const create = useMutation({
-    mutationFn: () =>
-      apiRequest<Board>('/boards', { method: 'POST', body: { name: 'Untitled board' } }),
-    onSuccess: (board) => {
-      refresh()
-      navigate(`/boards/${board.id}`)
-    },
-  })
 
   const remove = useMutation({
     mutationFn: (id: string) => apiRequest<void>(`/boards/${id}`, { method: 'DELETE' }),
@@ -49,18 +41,15 @@ export default function Boards() {
 
   return (
     <div className="flex flex-col gap-5">
+      {creating && <NewBoardDialog onClose={() => setCreating(false)} />}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">
           A canvas for the thinking that will not fit in a list.
         </p>
-        <button
-          type="button"
-          className="fl-btn-primary"
-          onClick={() => create.mutate()}
-          disabled={create.isPending}
-        >
+        <button type="button" className="fl-btn-primary" onClick={() => setCreating(true)}>
           <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-          {create.isPending ? 'Creating…' : 'New board'}
+          New board
         </button>
       </div>
 

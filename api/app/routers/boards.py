@@ -67,7 +67,14 @@ def create_board(
             detail=f"That is the most boards one account can have ({MAX_BOARDS}).",
         )
 
-    board = Board(user_id=current_user.id, name=payload.name, items=[])
+    # A template arrives as items on create. They are validated like any other
+    # item; a task link on a brand-new board would be meaningless, so it is
+    # dropped rather than trusted.
+    items = [item.model_dump(mode="json") for item in payload.items]
+    for item in items:
+        item["task_id"] = None
+
+    board = Board(user_id=current_user.id, name=payload.name, items=items)
     db.add(board)
     db.commit()
     db.refresh(board)

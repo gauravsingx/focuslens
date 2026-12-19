@@ -298,6 +298,18 @@ export default function BoardCanvas() {
     if (kind === 'note' || kind === 'text') setEditingId(item.id)
   }
 
+  /** The empty state's one button: a note in the middle of the view, ready to
+   *  type into, without having to find the right tool first. */
+  function addFirstNote() {
+    const rect = surfaceRef.current?.getBoundingClientRect()
+    // toBoard works in viewport coordinates, so the centre of the surface has
+    // to be expressed that way rather than as an offset within it.
+    const middle = rect
+      ? toBoard(rect.left + rect.width / 2, rect.top + rect.height / 2)
+      : { x: 0, y: 0 }
+    addItem('note', middle)
+  }
+
   /** Begin editing an item's text, remembering the state to undo back to. */
   function startEditing(id: string) {
     past.current = [...past.current.slice(-49), items]
@@ -654,10 +666,16 @@ export default function BoardCanvas() {
         </div>
 
         {items.length === 0 && loaded && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center
-                        px-6 text-center text-sm text-ink-muted">
-            Pick a tool above, then click the canvas to place something.
-          </p>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6
+                          text-center">
+            <p className="text-sm text-ink-muted">
+              Nothing here yet. Add a note, or pick a tool above and click the canvas.
+            </p>
+            <button type="button" className="fl-btn-secondary" onClick={addFirstNote}>
+              <StickyNote className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              Add your first sticky note
+            </button>
+          </div>
         )}
 
         {/* the selected item's own toolbar */}

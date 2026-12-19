@@ -281,3 +281,43 @@ def test_a_task_link_from_another_user_is_scrubbed_on_save(client, auth_headers)
     assert saved.status_code == 200
     # Saved, but pointing at nothing: another user's task is not linkable.
     assert saved.json()["items"][0]["task_id"] is None
+
+
+# --- Templates: a board can be created with a starting canvas -------------
+
+
+def test_a_board_can_be_created_from_a_template(client, auth_headers) -> None:
+    created = client.post(
+        "/api/boards",
+        json={
+            "name": "Week of 5 January",
+            "items": [_item(id="t1", kind="text", text="Monday"), _item(id="t2", text="")],
+        },
+        headers=auth_headers,
+    )
+    assert created.status_code == 201
+    board = created.json()
+    assert board["name"] == "Week of 5 January"
+    assert [item["id"] for item in board["items"]] == ["t1", "t2"]
+
+    # And it is an ordinary board immediately: nothing records the template.
+    fetched = client.get(f"/api/boards/{board['id']}", headers=auth_headers).json()
+    assert len(fetched["items"]) == 2
+
+
+def test_a_template_cannot_smuggle_in_a_task_link(client, auth_headers) -> None:
+    """A brand-new board has produced no tasks, so any link on it is noise."""
+    mine = client.post(
+        "/api/tasks/quick-add", json={"text": "Real work"}, headers=auth_headers
+    ).json()
+    board = client.post(
+        "/api/boards",
+        json={"name": "Sneaky", "items": [_item(id="t1", task_id=mine["id"])]},
+        headers=auth_headers,
+    ).json()
+    assert board["items"][0]["task_id"] is None
+
+
+def test_a_board_still_works_with_no_items_given(client, auth_headers) -> None:
+    board = client.post("/api/boards", json={"name": "Blank"}, headers=auth_headers).json()
+    assert board["items"] == []
