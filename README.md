@@ -7,9 +7,11 @@ find out, because nothing you use measures the gap. FocusLens runs focus session
 your tasks, asks one five-second question afterwards, and turns the answers into plain
 sentences: *"Coding tasks took 1.46x longer than you planned."*
 
-> **Live demo:** <https://focuslens-two.vercel.app> — press **Try demo** for an account seeded with
-> four weeks of realistic history.
-> Demo credentials: `demo@focuslens.app` / `demo-focus-2024`
+> **Live demo:** <https://focuslens-two.vercel.app> — create an account in a few seconds, or
+> sign in with Google.
+>
+> Running locally, `python -m app.seed` builds a demo account with four weeks of realistic
+> history (`demo@focuslens.app` / `demo-focus-2024`), which is what the screenshots below show.
 
 ---
 
