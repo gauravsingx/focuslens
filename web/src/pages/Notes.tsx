@@ -53,6 +53,9 @@ export default function Notes() {
   const [draft, setDraft] = useState<{ title: string; body: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
+  // The note a delete has been asked for but not yet confirmed. Deleting
+  // writing cannot be undone, and both ways in are one small button.
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const saveTimer = useRef<number | null>(null)
 
   // '' = every note, UNFILED = notes with no project, otherwise a project id.
@@ -161,6 +164,7 @@ export default function Notes() {
     mutationFn: (id: string) => apiRequest<void>(`/notes/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       setSelectedId(null)
+      setConfirmDeleteId(null)
       refresh()
     },
   })
@@ -291,12 +295,16 @@ export default function Notes() {
                 const active = note.id === selectedId
                 const rowTheme = noteTheme(note.theme)
                 return (
-                  <li key={note.id}>
+                  // The delete button cannot live inside the row button -- a
+                  // button inside a button is invalid and the inner one never
+                  // gets the click -- so the row is the positioning context
+                  // and the two sit side by side in it.
+                  <li key={note.id} className="group relative">
                     <button
                       type="button"
                       onClick={() => setSelectedId(note.id)}
                       aria-current={active ? 'true' : undefined}
-                      className={`fl-row relative w-full overflow-hidden p-3 pl-4 text-left
+                      className={`fl-row relative w-full overflow-hidden p-3 pl-4 pr-12 text-left
                                   transition-colors ${
                                     active ? 'border-accent ring-1 ring-accent' : 'hover:bg-well'
                                   }`}
@@ -333,12 +341,38 @@ export default function Notes() {
                         <span>{editedLabel(note.updated_at)}</span>
                       </div>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(note.id)}
+                      aria-label={`Delete ${note.title || 'Untitled note'}`}
+                      // Always reachable by keyboard and always there on a
+                      // touch screen, where there is no hover to reveal it.
+                      className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center
+                                 rounded-full text-ink-faint opacity-100 transition-colors
+                                 hover:bg-overdue-bg hover:text-overdue-fg
+                                 focus-visible:opacity-100 sm:opacity-0
+                                 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+                    >
+                      <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
                   </li>
                 )
               })}
             </ul>
           )}
         </div>
+
+        {confirmDeleteId && (
+          <ConfirmDelete
+            title={
+              notes.find((note) => note.id === confirmDeleteId)?.title || 'Untitled note'
+            }
+            pending={remove.isPending}
+            onCancel={() => setConfirmDeleteId(null)}
+            onConfirm={() => remove.mutate(confirmDeleteId)}
+          />
+        )}
 
         {/* ---- the editor ---- */}
         {selected && draft ? (
@@ -435,7 +469,7 @@ export default function Notes() {
 
               <ToolButton
                 theme={theme}
-                onClick={() => remove.mutate(selected.id)}
+                onClick={() => setConfirmDeleteId(selected.id)}
                 disabled={remove.isPending}
               >
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -598,5 +632,72 @@ function ToolButton({
     >
       {children}
     </button>
+  )
+}
+
+
+/** Asks before a note goes.
+ *
+ *  There is no undo for a deleted note and no bin to fish it out of, so the
+ *  one thing this has to do is name the note it is about to take.
+ */
+function ConfirmDelete({
+  title,
+  pending,
+  onCancel,
+  onConfirm,
+}: {
+  title: string
+  pending: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const cancelRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    cancelRef.current?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCancel()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onCancel])
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-6"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onCancel()
+      }}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-delete-note"
+        className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-popover"
+      >
+        <h2 id="confirm-delete-note" className="text-base font-semibold text-ink">
+          Delete this note?
+        </h2>
+        <p className="mt-1.5 text-sm text-ink-muted">
+          <span className="font-medium text-ink">{title}</span> will be gone for good.
+          Nothing else is affected.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button ref={cancelRef} type="button" className="fl-btn-secondary" onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onConfirm}
+            className="fl-btn-secondary border-overdue-fg text-overdue-fg
+                       hover:bg-overdue-bg disabled:opacity-40"
+          >
+            {pending ? 'Deleting…' : 'Delete'}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
