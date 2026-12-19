@@ -10,6 +10,7 @@ import InsightsPage from '@/pages/Insights'
 import NotesPage from '@/pages/Notes'
 import ReportsPage from '@/pages/Reports'
 import SettingsPage from '@/pages/Settings'
+import { HowItWorks } from '@/components/HowItWorks'
 import TasksPage from '@/pages/Tasks'
 import BoardCanvasPage from '@/pages/BoardCanvas'
 import BoardsPage from '@/pages/Boards'
@@ -164,7 +165,18 @@ export default function App() {
         }
       />
 
-        <Route path="/" element={<Navigate to="/today" replace />} />
+        <Route
+        path="/how-it-works"
+        element={
+          <RequireAuth>
+            <AppShell title="How it works" wide>
+              <HowItWorks showEyebrow={false} />
+            </AppShell>
+          </RequireAuth>
+        }
+      />
+
+      <Route path="/" element={<Navigate to="/today" replace />} />
         <Route path="*" element={<Navigate to="/today" replace />} />
       </Routes>
     </FocusProvider>

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   BarChart3,
   CalendarCheck,
+  CircleHelp,
   FileText,
   Frame,
   ListTodo,
@@ -80,6 +81,7 @@ function JumpBox({ onNavigate }: { onNavigate?: () => void }) {
 
   const targets = [
     ...NAV_LINKS.map((link) => ({ to: link.to, label: link.label, hint: 'Page' })),
+    { to: '/how-it-works', label: 'How it works', hint: 'Page' },
     { to: '/settings', label: 'Settings', hint: 'Page' },
     ...projects.map((project) => ({
       to: `/tasks?project=${project.id}`,
@@ -298,6 +300,15 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       )}
 
       <div className="border-t border-line pt-3">
+        <NavLink
+          to="/how-it-works"
+          onClick={onNavigate}
+          className="flex min-h-touch items-center gap-3 rounded-control px-3 text-sm
+                     text-ink-soft transition-colors hover:bg-page hover:text-ink"
+        >
+          <CircleHelp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          How it works
+        </NavLink>
         <NavLink
           to="/settings"
           onClick={onNavigate}

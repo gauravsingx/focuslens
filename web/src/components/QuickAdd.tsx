@@ -55,11 +55,32 @@ export function QuickAdd({ onAdd, pending, projects = [], defaultProjectId }: Qu
   const [estimate, setEstimate] = useState<number | null>(null)
   const [dueDate, setDueDate] = useState<string>('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
 
   // Follow the list's project filter, so adding inside a project files it there.
   useEffect(() => {
     setProjectId(defaultProjectId ?? '')
   }, [defaultProjectId])
+
+  // The details panel closes on a click away or on Escape, the same as the
+  // focus panel and the reminders menu. It sits inside the quick-add card, so
+  // "away" means outside the card, not outside the panel: clicking the input
+  // or the Add button beside it should not shut the pickers you just set.
+  useEffect(() => {
+    if (!detailsOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (!formRef.current?.contains(event.target as Node)) setDetailsOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDetailsOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [detailsOpen])
 
   const hasDetails = Boolean(projectId) || estimate !== null || Boolean(dueDate)
 
@@ -90,7 +111,7 @@ export function QuickAdd({ onAdd, pending, projects = [], defaultProjectId }: Qu
   const tomorrow = isoDay(1)
 
   return (
-    <form onSubmit={handleSubmit} className="fl-card p-3">
+    <form ref={formRef} onSubmit={handleSubmit} className="fl-card p-3">
       <div className="flex items-center gap-2">
         <Plus
           className="ml-1 h-4 w-4 shrink-0 text-ink-muted"
