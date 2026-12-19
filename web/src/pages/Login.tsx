@@ -1,4 +1,4 @@
-/** Sign in, create an account, or open the seeded demo. */
+/** Sign in or create an account, on a sky that stays daylight in every theme. */
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight } from 'lucide-react'
@@ -21,7 +21,7 @@ function Sky() {
 }
 
 export default function Login({ mode }: { mode: Mode }) {
-  const { login, signup, loginAsDemo } = useAuth()
+  const { login, signup } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
 
@@ -29,37 +29,35 @@ export default function Login({ mode }: { mode: Mode }) {
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [pending, setPending] = useState<'form' | 'demo' | null>(null)
+  const [pending, setPending] = useState(false)
 
   const redirectTo = searchParams.get('next') ?? '/today'
 
-  async function run(action: () => Promise<void>, which: 'form' | 'demo') {
+  async function run(action: () => Promise<void>) {
     setError(null)
-    setPending(which)
+    setPending(true)
     try {
       await action()
       navigate(redirectTo, { replace: true })
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Something went wrong.')
-      setPending(null)
+      setPending(false)
     }
   }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    void run(
-      () =>
-        mode === 'login'
-          ? login(email.trim(), password)
-          : signup(email.trim(), password, name.trim(), browserTimezone()),
-      'form',
+    void run(() =>
+      mode === 'login'
+        ? login(email.trim(), password)
+        : signup(email.trim(), password, name.trim(), browserTimezone()),
     )
   }
 
   const signingIn = mode === 'login'
 
   return (
-    <main className="relative min-h-screen overflow-x-clip bg-page">
+    <main className="fl-daylight relative min-h-screen overflow-x-clip bg-page">
       <Sky />
 
       <div className="relative mx-auto flex min-h-screen w-full max-w-3xl flex-col items-center px-5 py-10 sm:py-14">
@@ -144,8 +142,8 @@ export default function Login({ mode }: { mode: Mode }) {
             </p>
           )}
 
-          <button type="submit" className="fl-btn-primary w-full" disabled={pending !== null}>
-            {pending === 'form' ? (
+          <button type="submit" className="fl-btn-primary w-full" disabled={pending}>
+            {pending ? (
               'Please wait…'
             ) : (
               <>
@@ -163,22 +161,10 @@ export default function Login({ mode }: { mode: Mode }) {
             <span className="h-px flex-1 bg-line-strong" />
           </div>
 
-          <GoogleSignIn disabled={pending !== null} />
-
-          <button
-            type="button"
-            className="fl-btn-secondary w-full"
-            disabled={pending !== null}
-            onClick={() => void run(loginAsDemo, 'demo')}
-          >
-            {pending === 'demo' ? 'Opening demo…' : 'Try demo'}
-          </button>
+          <GoogleSignIn disabled={pending} />
         </form>
 
         <p
-          /* Sits below the sky's fade, on the page itself, so it wears the
-             theme's ink rather than the fixed on-sky ink — otherwise it is
-             near-black text on a near-black page in dark mode. */
           className="fl-rise mt-6 text-center text-[13.5px] text-ink-muted"
           style={{ '--d': '0.3s' } as React.CSSProperties}
         >

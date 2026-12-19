@@ -198,6 +198,45 @@
   --scrim: 0 0 0;
 }
 
+/* The sign-in sky is always daylight.
+
+   The hero sits on a bright blue band with white clouds, and a dark card
+   under it reads as a hole rather than a panel — the first screen of the app
+   should look the same to everyone. Custom properties inherit, so restating
+   the light set on this one element re-tints the card, inputs and ink beneath
+   it no matter which theme the document carries. Signing in hands the user
+   over to the app shell, which wears their chosen theme as usual. */
+.fl-daylight {
+  color-scheme: light;
+
+  --page: 250 250 252;
+  --card: 255 255 255;
+  --well: 242 243 248;
+  --side: 247 247 250;
+  --hover: 244 245 250;
+
+  --line: 230 232 240;
+  --line-strong: 216 219 232;
+
+  --ink: 19 20 37;
+  --ink-soft: 75 79 104;
+  --ink-muted: 98 103 127;
+  --ink-faint: 140 146 174;
+
+  --accent: 59 85 240;
+  --accent-hover: 48 68 212;
+  --accent-text: 47 67 208;
+  --accent-wash: 226 233 255;
+
+  --overdue-bg: 255 226 236;
+  --overdue-fg: 196 29 79;
+
+  --shadow-card: 0 1px 2px rgb(19 20 37 / 0.04), 0 18px 40px -28px rgb(19 20 37 / 0.28);
+  --shadow-popover: 0 16px 40px rgb(19 20 37 / 0.16);
+  --shadow-ghost: inset 0 0 0 1px rgb(19 20 37 / 0.14), 0 1px 2px rgb(19 20 37 / 0.04);
+  --scrim: 19 20 37;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
