@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import func, select
 
 from app.deps import CurrentUser, DbSession
-from app.models import Board, FocusSession, Task
+from app.models import Board, FocusSession, Note, Task
 from app.routers.tasks import find_or_create_project
 from app.schemas.boards import (
     BoardCreate,
@@ -15,6 +15,7 @@ from app.schemas.boards import (
     BoardResponse,
     BoardSummary,
     BoardUpdate,
+    LinkedNote,
     LinkedTask,
 )
 from app.services.quick_add import parse_quick_add
@@ -25,6 +26,9 @@ router = APIRouter(prefix="/boards", tags=["boards"])
 NOT_FOUND = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
 
 MAX_BOARDS = 50
+
+#: Matches ``Note.title``; a longer first line goes to the body instead.
+TITLE_LIMIT = 200
 
 
 def _owned(db: DbSession, user_id: uuid.UUID, board_id: uuid.UUID) -> Board:
@@ -68,11 +72,12 @@ def create_board(
         )
 
     # A template arrives as items on create. They are validated like any other
-    # item; a task link on a brand-new board would be meaningless, so it is
-    # dropped rather than trusted.
+    # item; a link out to a task or a note on a brand-new board would be
+    # meaningless, so it is dropped rather than trusted.
     items = [item.model_dump(mode="json") for item in payload.items]
     for item in items:
         item["task_id"] = None
+        item["note_id"] = None
 
     board = Board(user_id=current_user.id, name=payload.name, items=items)
     db.add(board)
@@ -108,7 +113,7 @@ def update_board(
         # A task id arriving from the client is only honoured if it is this
         # user's task. Anything else is cleared rather than rejected, so a
         # stale link from a deleted task does not make the board unsaveable.
-        _scrub_task_links(items, current_user.id, db)
+        _scrub_links(items, current_user.id, db)
         board.items = items
 
     board.updated_at = func.now()
@@ -129,24 +134,29 @@ def delete_board(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def _scrub_task_links(items: list[dict], user_id: uuid.UUID, db: DbSession) -> None:
-    """Drop any task link on the board that is not this user's task.
+def _scrub_links(items: list[dict], user_id: uuid.UUID, db: DbSession) -> None:
+    """Drop any link on the board that does not point at this user's own row.
 
     Mutates ``items`` in place. Boards are saved as whole documents, so this
-    is the one place a client-supplied task id can reach the database.
+    is the one place a client-supplied task or note id can reach the database.
+    A link to something that has since been deleted is cleared the same way,
+    which is what keeps a stale badge off the canvas.
     """
-    claimed = {item["task_id"] for item in items if item.get("task_id")}
-    if not claimed:
-        return
-    owned = set(
-        db.scalars(
-            select(Task.id).where(Task.user_id == user_id, Task.id.in_(claimed))
-        ).all()
-    )
-    owned_text = {str(task_id) for task_id in owned}
-    for item in items:
-        if item.get("task_id") and str(item["task_id"]) not in owned_text:
-            item["task_id"] = None
+    for field, model in (("task_id", Task), ("note_id", Note)):
+        claimed = {str(item[field]) for item in items if item.get(field)}
+        if not claimed:
+            continue
+        owned = {
+            str(row_id)
+            for row_id in db.scalars(
+                select(model.id).where(
+                    model.user_id == user_id, model.id.in_(claimed)
+                )
+            ).all()
+        }
+        for item in items:
+            if item.get(field) and str(item[field]) not in owned:
+                item[field] = None
 
 
 def _focused_minutes_by_task(
@@ -276,3 +286,124 @@ def make_task_from_item(
     db.refresh(task)
 
     return _as_linked(task, {})
+
+
+def _as_linked_note(note: Note) -> LinkedNote:
+    return LinkedNote(
+        id=note.id,
+        title=note.title,
+        project_name=note.project.name if note.project else None,
+    )
+
+
+@router.get("/{board_id}/linked-notes", response_model=list[LinkedNote])
+def read_linked_notes(
+    board_id: uuid.UUID, current_user: CurrentUser, db: DbSession
+) -> list[LinkedNote]:
+    """Every note this board's stickies were saved into.
+
+    Fetched once when the canvas opens, like the linked tasks, so a sticky can
+    show that its thinking has a home without a request of its own.
+    """
+    board = _owned(db, current_user.id, board_id)
+    note_ids = [
+        uuid.UUID(str(item["note_id"]))
+        for item in board.items
+        if isinstance(item, dict) and item.get("note_id")
+    ]
+    if not note_ids:
+        return []
+
+    notes = db.scalars(
+        select(Note).where(Note.user_id == current_user.id, Note.id.in_(note_ids))
+    ).all()
+    return [_as_linked_note(note) for note in notes]
+
+
+@router.post(
+    "/{board_id}/items/{item_id}/note",
+    response_model=LinkedNote,
+    status_code=status.HTTP_201_CREATED,
+)
+def save_item_to_notes(
+    board_id: uuid.UUID,
+    item_id: str,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> LinkedNote:
+    """Save a sticky note into Notes, where it can be written properly.
+
+    A sticky is a fragment on a canvas you have to remember to go back to. Some
+    of what lands there is work to do, which becomes a task; the rest is
+    thinking worth keeping, which belongs in Notes, filed under a project and
+    searchable. This is that second door.
+
+    A ``#project`` tag on the first line files the note, the same tag the
+    quick-add box and Make task already use. Idempotent, like Make task: a
+    second press returns the note that exists rather than making another.
+    """
+    board = _owned(db, current_user.id, board_id)
+
+    items = [dict(item) for item in board.items if isinstance(item, dict)]
+    index = next((i for i, item in enumerate(items) if item.get("id") == item_id), None)
+    if index is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="That note is not on this board."
+        )
+    item = items[index]
+
+    existing_id = item.get("note_id")
+    if existing_id:
+        existing = db.scalar(
+            select(Note).where(
+                Note.id == uuid.UUID(str(existing_id)), Note.user_id == current_user.id
+            )
+        )
+        if existing is not None:
+            return _as_linked_note(existing)
+
+    raw = item.get("text", "").strip()
+    # The first line names the note and the rest becomes its body, which is how
+    # people already write a sticky: a heading, then the thinking under it.
+    # Only that first line goes through the parser, to pull out a #project tag
+    # and leave a clean title -- the body is the user's own prose and is copied
+    # across untouched, because a note is somewhere to keep words.
+    first_line, _, rest = raw.partition("\n")
+    parsed = parse_quick_add(
+        first_line.strip(), today=today_for_user(current_user.timezone)
+    )
+    if not parsed.title:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Write something on the note first -- its text becomes the note.",
+        )
+
+    if len(parsed.title) <= TITLE_LIMIT:
+        title, body = parsed.title, rest.strip()
+    else:
+        # A first line too long to be a title stays in the body as well, so
+        # that nothing a user wrote is lost on the way across.
+        title, body = parsed.title[: TITLE_LIMIT - 1].rstrip() + "\u2026", raw
+
+    project_id = (
+        find_or_create_project(parsed.project_name, current_user.id, db).id
+        if parsed.project_name
+        else None
+    )
+
+    note = Note(
+        user_id=current_user.id,
+        project_id=project_id,
+        title=title,
+        body=body,
+    )
+    db.add(note)
+    db.flush()
+
+    items[index]["note_id"] = str(note.id)
+    board.items = items
+    board.updated_at = func.now()
+    db.commit()
+    db.refresh(note)
+
+    return _as_linked_note(note)

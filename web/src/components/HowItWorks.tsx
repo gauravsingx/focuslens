@@ -57,7 +57,7 @@ interface Feature {
 
 const FEATURES: Feature[] = [
   { icon: Timer, name: 'Three timer modes', body: 'Pomodoro with breaks, a single countdown, or flow that counts up.' },
-  { icon: Frame, name: 'Boards', body: 'An endless canvas for sticky notes, text and shapes.' },
+  { icon: Frame, name: 'Boards', body: 'An endless canvas. A sticky can become a task, or be saved into Notes.' },
   { icon: StickyNote, name: 'Notes', body: 'Longer notes, filed under a project, in six paper styles.' },
   { icon: BarChart3, name: 'Insights', body: 'Peak hours, estimate drift and your most common distractions.' },
   { icon: FileText, name: 'Weekly report', body: 'A plain-language summary of the week, written for you.' },

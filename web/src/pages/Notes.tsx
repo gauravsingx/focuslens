@@ -91,6 +91,18 @@ export default function Notes() {
     setSelectedId(null)
   }, [projectFilter])
 
+  // Arriving from a link to one note -- a sticky on a board that was saved
+  // into Notes -- opens that note instead of the first one. The parameter is
+  // then dropped so a later refresh does not drag the selection back to it.
+  const requestedId = searchParams.get('note')
+  useEffect(() => {
+    if (!requestedId) return
+    setSelectedId(requestedId)
+    const next = new URLSearchParams(searchParams)
+    next.delete('note')
+    setSearchParams(next, { replace: true })
+  }, [requestedId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Open the first note once the list arrives, so the editor is never blank
   // for someone who already has notes.
   //

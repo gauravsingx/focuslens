@@ -32,6 +32,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  FileText,
   Unlink,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -39,7 +40,14 @@ import type { LucideIcon } from 'lucide-react'
 import { apiRequest } from '@/lib/api'
 import { BOARD_COLORS, boardColor } from '@/lib/boardColors'
 import { useFocus } from '@/lib/focusContext'
-import type { Board, BoardItem, BoardItemKind, LinkedTask, Task } from '@/lib/types'
+import type {
+  Board,
+  BoardItem,
+  BoardItemKind,
+  LinkedNote,
+  LinkedTask,
+  Task,
+} from '@/lib/types'
 
 const SAVE_AFTER_MS = 700
 const MIN_ZOOM = 0.25
@@ -111,6 +119,21 @@ export default function BoardCanvas() {
     return map
   }, [linkedQuery.data])
 
+  // The notes any sticky has been saved into. Fetched for the board at once,
+  // like the tasks, and used only to confirm the note still exists -- a note
+  // deleted from the Notes page should not leave a dead link on the canvas.
+  const linkedNotesQuery = useQuery({
+    queryKey: ['board-linked-notes', boardId],
+    queryFn: () => apiRequest<LinkedNote[]>(`/boards/${boardId}/linked-notes`),
+    enabled: Boolean(boardId),
+  })
+
+  const linkedByNoteId = useMemo(() => {
+    const map = new Map<string, LinkedNote>()
+    for (const note of linkedNotesQuery.data ?? []) map.set(note.id, note)
+    return map
+  }, [linkedNotesQuery.data])
+
   // Load the server's copy once; after that this component owns the canvas.
   useEffect(() => {
     if (boardQuery.data && !loaded) {
@@ -156,6 +179,30 @@ export default function BoardCanvas() {
       void queryClient.invalidateQueries({ queryKey: ['board-linked-tasks', boardId] })
       void queryClient.invalidateQueries({ queryKey: ['tasks'] })
       void queryClient.invalidateQueries({ queryKey: ['today'] })
+      // A #tag on the note can have created a project that the sidebar and
+      // the project pickers have never heard of.
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    },
+  })
+
+  /** Save a sticky into Notes, where it can be written properly.
+   *
+   *  The other half of "Make task": that one is for work to do, this is for
+   *  thinking worth keeping. A sticky can be both, so this never clears the
+   *  task link, and the note it creates is a real note from then on.
+   */
+  const saveToNotes = useMutation({
+    mutationFn: (itemId: string) =>
+      apiRequest<LinkedNote>(`/boards/${boardId}/items/${itemId}/note`, { method: 'POST' }),
+    onSuccess: (note, itemId) => {
+      // Mirrored locally for the same reason as the task link: the server has
+      // already written it to the board, so this is not queued for save.
+      setItems((current) =>
+        current.map((item) => (item.id === itemId ? { ...item, note_id: note.id } : item)),
+      )
+      void queryClient.invalidateQueries({ queryKey: ['board-linked-notes', boardId] })
+      void queryClient.invalidateQueries({ queryKey: ['notes'] })
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
     },
   })
 
@@ -204,6 +251,19 @@ export default function BoardCanvas() {
     [commit, items],
   )
 
+  /** Unlink a sticky from its note, which is how "Save to Notes" is undone.
+   *
+   *  The note survives, for the same reason the task does: it is the user's
+   *  writing, and a board changing its mind is no reason to delete it. Saving
+   *  again afterwards makes a second note rather than finding the first.
+   */
+  const unlinkNote = useCallback(
+    (itemId: string) => {
+      commit(items.map((item) => (item.id === itemId ? { ...item, note_id: null } : item)))
+    },
+    [commit, items],
+  )
+
   const undo = useCallback(() => {
     const previous = past.current.pop()
     if (!previous) return
@@ -244,6 +304,11 @@ export default function BoardCanvas() {
   /** The task behind the selected note, if it has one and the server knows it. */
   const selectedLink = selected?.task_id
     ? (linkedByTaskId.get(selected.task_id) ?? null)
+    : null
+
+  /** The note behind the selected sticky, if it has one that still exists. */
+  const selectedNote = selected?.note_id
+    ? (linkedByNoteId.get(selected.note_id) ?? null)
     : null
 
   /** Hand a linked note to the existing timer.
@@ -652,6 +717,7 @@ export default function BoardCanvas() {
                 key={item.id}
                 item={item}
                 linked={item.task_id ? (linkedByTaskId.get(item.task_id) ?? null) : null}
+                linkedNote={item.note_id ? (linkedByNoteId.get(item.note_id) ?? null) : null}
                 selected={item.id === selectedId}
                 editing={item.id === editingId}
                 onPointerDown={(event) => onItemPointerDown(event, item)}
@@ -685,8 +751,12 @@ export default function BoardCanvas() {
             // pointerdown bubbles to the surface, which clears the selection and
             // unmounts the toolbar before the click can land on a button.
             onPointerDown={(event) => event.stopPropagation()}
-            className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 flex-wrap items-center
-                       gap-1 rounded-full border border-line bg-card px-2 py-1.5 shadow-popover"
+            // Scrolls sideways rather than wrapping: a second row grows down
+            // over the very note the buttons act on, which on a phone hid it
+            // completely. One row that can be swiped keeps the note visible.
+            className="absolute left-1/2 top-3 z-20 flex max-w-[calc(100%-1.5rem)]
+                       -translate-x-1/2 flex-nowrap items-center gap-1 overflow-x-auto
+                       rounded-full border border-line bg-card px-2 py-1.5 shadow-popover"
           >
             {BOARD_COLORS.map((color) => (
               <button
@@ -696,7 +766,7 @@ export default function BoardCanvas() {
                 aria-label={`${color.label} colour`}
                 aria-pressed={selected.color === color.key}
                 onClick={() => updateItem(selected.id, { color: color.key })}
-                className={`h-6 w-6 rounded-full border transition-transform
+                className={`h-6 w-6 flex-none rounded-full border transition-transform
                             hover:scale-110 ${
                               selected.color === color.key
                                 ? 'ring-2 ring-accent ring-offset-1 ring-offset-card'
@@ -707,13 +777,13 @@ export default function BoardCanvas() {
             ))}
             {selected.kind === 'note' && (
               <>
-                <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+                <span className="mx-1 h-5 w-px flex-none bg-line" aria-hidden="true" />
                 {selectedLink ? (
                   <>
                     <button
                       type="button"
                       onClick={() => startFocusOnLinked(selectedLink)}
-                      className="flex min-h-touch items-center gap-1.5 rounded-full px-2.5
+                      className="flex min-h-touch flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5
                                  text-xs font-semibold text-accent-text
                                  transition-colors hover:bg-accent-wash"
                     >
@@ -731,7 +801,7 @@ export default function BoardCanvas() {
                     type="button"
                     disabled={makeTask.isPending || !selected.text.trim()}
                     onClick={() => makeTask.mutate(selected.id)}
-                    className="flex min-h-touch items-center gap-1.5 rounded-full px-2.5
+                    className="flex min-h-touch flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5
                                text-xs font-semibold text-accent-text transition-colors
                                hover:bg-accent-wash disabled:opacity-40"
                   >
@@ -739,10 +809,42 @@ export default function BoardCanvas() {
                     {makeTask.isPending ? 'Making…' : 'Make task'}
                   </button>
                 )}
+
+                <span className="mx-1 h-5 w-px flex-none bg-line" aria-hidden="true" />
+                {selectedNote ? (
+                  <>
+                    <Link
+                      to={`/notes?note=${selectedNote.id}`}
+                      className="flex min-h-touch flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5
+                                 text-xs font-semibold text-accent-text
+                                 transition-colors hover:bg-accent-wash"
+                    >
+                      <FileText className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                      Open note
+                    </Link>
+                    <IconButton
+                      icon={Unlink}
+                      label="Unlink from note"
+                      onClick={() => unlinkNote(selected.id)}
+                    />
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={saveToNotes.isPending || !selected.text.trim()}
+                    onClick={() => saveToNotes.mutate(selected.id)}
+                    className="flex min-h-touch flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5
+                               text-xs font-semibold text-accent-text transition-colors
+                               hover:bg-accent-wash disabled:opacity-40"
+                  >
+                    <FileText className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                    {saveToNotes.isPending ? 'Saving…' : 'Save to Notes'}
+                  </button>
+                )}
               </>
             )}
 
-            <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+            <span className="mx-1 h-5 w-px flex-none bg-line" aria-hidden="true" />
             <IconButton
               icon={Copy}
               label="Duplicate"
@@ -796,6 +898,7 @@ function IconButton({
 function CanvasItem({
   item,
   linked,
+  linkedNote,
   selected,
   editing,
   onPointerDown,
@@ -807,6 +910,8 @@ function CanvasItem({
   item: BoardItem
   /** The task this note became, once the server has told us about it. */
   linked: LinkedTask | null
+  /** The note this sticky was saved into, if the server still has it. */
+  linkedNote: LinkedNote | null
   selected: boolean
   editing: boolean
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void
@@ -900,7 +1005,7 @@ function CanvasItem({
           </p>
         ))}
 
-      {linked && (
+      {(linked || linkedNote) && (
         <div
           // Pinned to the foot of the note so it never covers the text, and
           // kept out of the drag gesture's way: it is a label, not a control.
@@ -915,19 +1020,26 @@ function CanvasItem({
               aria-hidden="true"
             />
           )}
-          {linked.project_name && <NoteTag>{linked.project_name}</NoteTag>}
-          {linked.focused_minutes > 0 ? (
-            <NoteTag>{formatMinutes(linked.focused_minutes)} focused</NoteTag>
-          ) : (
-            linked.estimate_minutes !== null && (
-              <NoteTag>{formatMinutes(linked.estimate_minutes)}</NoteTag>
-            )
+          {linked?.project_name && <NoteTag>{linked.project_name}</NoteTag>}
+          {linked &&
+            (linked.focused_minutes > 0 ? (
+              <NoteTag>{formatMinutes(linked.focused_minutes)} focused</NoteTag>
+            ) : (
+              linked.estimate_minutes !== null && (
+                <NoteTag>{formatMinutes(linked.estimate_minutes)}</NoteTag>
+              )
+            ))}
+          {/* An icon rather than a word: a sticky has little room, and the
+              toolbar says "Open note" in full once the sticky is selected. */}
+          {linkedNote && (
+            <FileText className="h-3.5 w-3.5 flex-none" strokeWidth={2} aria-hidden="true" />
           )}
           <span className="sr-only">
-            {done ? 'Task done.' : 'Linked to a task.'}
-            {linked.focused_minutes > 0
+            {linked ? (done ? 'Task done.' : 'Linked to a task.') : ''}
+            {linked && linked.focused_minutes > 0
               ? ` ${linked.focused_minutes} minutes focused.`
               : ''}
+            {linkedNote ? ' Saved to Notes.' : ''}
           </span>
         </div>
       )}

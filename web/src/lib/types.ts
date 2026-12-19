@@ -166,6 +166,8 @@ export interface BoardItem {
   z: number
   /** The task this sticky note was turned into, if any. */
   task_id?: string | null
+  /** The note this sticky note was saved into, if any. */
+  note_id?: string | null
 }
 
 /** What the board needs to draw on a linked note: a badge and a tick.
@@ -181,6 +183,13 @@ export interface LinkedTask {
   project_name: string | null
   /** Minutes actually focused on this task, across every finished session. */
   focused_minutes: number
+}
+
+/** What the board needs to show that a sticky's thinking has a home. */
+export interface LinkedNote {
+  id: string
+  title: string
+  project_name: string | null
 }
 
 export interface BoardSummary {

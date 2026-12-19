@@ -321,3 +321,150 @@ def test_a_template_cannot_smuggle_in_a_task_link(client, auth_headers) -> None:
 def test_a_board_still_works_with_no_items_given(client, auth_headers) -> None:
     board = client.post("/api/boards", json={"name": "Blank"}, headers=auth_headers).json()
     assert board["items"] == []
+
+
+# --- Sticky note -> Notes: thinking worth keeping gets a home -------------
+
+
+def _fetch_note(client: TestClient, headers: dict[str, str], note_id: str) -> dict:
+    """Notes are read from the list; there is no single-note GET."""
+    notes = client.get("/api/notes", headers=headers).json()
+    return next(note for note in notes if note["id"] == note_id)
+
+
+def test_a_sticky_becomes_a_note_with_its_first_line_as_the_title(
+    client, auth_headers
+) -> None:
+    board = _board_with_note(
+        client,
+        auth_headers,
+        "Why the migration stalled #Study\nThe lock waits on the index.\nTry CONCURRENTLY.",
+    )
+    made = client.post(
+        f"/api/boards/{board['id']}/items/n1/note", headers=auth_headers
+    )
+    assert made.status_code == 201
+    note = made.json()
+    assert note["title"] == "Why the migration stalled", "the #project tag is stripped"
+    assert note["project_name"] == "Study", "and files the note"
+
+    full = _fetch_note(client, auth_headers, note["id"])
+    assert full["body"] == "The lock waits on the index.\nTry CONCURRENTLY.", (
+        "the body is copied across verbatim"
+    )
+
+
+def test_a_one_line_sticky_makes_a_note_with_no_body(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Ask Dana about the index")
+    note = client.post(
+        f"/api/boards/{board['id']}/items/n1/note", headers=auth_headers
+    ).json()
+    assert note["title"] == "Ask Dana about the index"
+    assert note["project_name"] is None
+    assert _fetch_note(client, auth_headers, note["id"])["body"] == ""
+
+
+def test_the_board_remembers_which_note_a_sticky_became(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Keep this thought")
+    note = client.post(
+        f"/api/boards/{board['id']}/items/n1/note", headers=auth_headers
+    ).json()
+
+    reread = client.get(f"/api/boards/{board['id']}", headers=auth_headers).json()
+    assert reread["items"][0]["note_id"] == note["id"], "the link is on the sticky"
+
+    linked = client.get(
+        f"/api/boards/{board['id']}/linked-notes", headers=auth_headers
+    ).json()
+    assert [n["id"] for n in linked] == [note["id"]]
+
+
+def test_saving_a_sticky_to_notes_twice_does_not_duplicate(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Only once")
+    first = client.post(
+        f"/api/boards/{board['id']}/items/n1/note", headers=auth_headers
+    ).json()
+    again = client.post(
+        f"/api/boards/{board['id']}/items/n1/note", headers=auth_headers
+    )
+    assert again.status_code == 201
+    assert again.json()["id"] == first["id"]
+    assert len(client.get("/api/notes", headers=auth_headers).json()) == 1
+
+
+def test_an_empty_sticky_cannot_become_a_note(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "   ")
+    failed = client.post(
+        f"/api/boards/{board['id']}/items/n1/note", headers=auth_headers
+    )
+    assert failed.status_code == 422
+
+
+def test_saving_a_sticky_that_is_not_on_the_board_is_not_found(
+    client, auth_headers
+) -> None:
+    board = _board_with_note(client, auth_headers, "Here")
+    missing = client.post(
+        f"/api/boards/{board['id']}/items/nope/note", headers=auth_headers
+    )
+    assert missing.status_code == 404
+
+
+def test_another_user_cannot_save_a_sticky_from_your_board(client, auth_headers) -> None:
+    board = _board_with_note(client, auth_headers, "Mine alone")
+    theirs = _other_user(client, email="peeker@example.com")
+    assert (
+        client.post(
+            f"/api/boards/{board['id']}/items/n1/note", headers=theirs
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get(f"/api/boards/{board['id']}/linked-notes", headers=theirs).status_code
+        == 404
+    )
+
+
+def test_a_note_link_from_another_user_is_scrubbed_on_save(client, auth_headers) -> None:
+    """The same write-time check the task link gets, for the note link."""
+    theirs = _other_user(client, email="noteforger@example.com")
+    their_note = client.post(
+        "/api/notes", json={"title": "Their thinking"}, headers=theirs
+    ).json()
+
+    board = _new_board(client, auth_headers)
+    saved = client.patch(
+        f"/api/boards/{board['id']}",
+        json={"items": [_item(id="n1", note_id=their_note["id"])]},
+        headers=auth_headers,
+    )
+    assert saved.status_code == 200
+    assert saved.json()["items"][0]["note_id"] is None
+
+
+def test_a_template_cannot_arrive_with_a_note_link(client, auth_headers) -> None:
+    mine = client.post(
+        "/api/notes", json={"title": "Real note"}, headers=auth_headers
+    ).json()
+    created = client.post(
+        "/api/boards",
+        json={"name": "Fresh", "items": [_item(id="n1", note_id=mine["id"])]},
+        headers=auth_headers,
+    )
+    assert created.status_code == 201
+    assert created.json()["items"][0]["note_id"] is None
+
+
+def test_a_sticky_can_be_both_a_task_and_a_note(client, auth_headers) -> None:
+    """The two doors are independent: work to do, and thinking to keep."""
+    board = _board_with_note(client, auth_headers, "Revise SQL joins #Study ~45m")
+    task = client.post(
+        f"/api/boards/{board['id']}/items/n1/task", headers=auth_headers
+    ).json()
+    note = client.post(
+        f"/api/boards/{board['id']}/items/n1/note", headers=auth_headers
+    ).json()
+
+    item = client.get(f"/api/boards/{board['id']}", headers=auth_headers).json()["items"][0]
+    assert item["task_id"] == task["id"]
+    assert item["note_id"] == note["id"], "making the note kept the task link"

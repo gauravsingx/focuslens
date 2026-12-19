@@ -35,6 +35,10 @@ class BoardItem(BaseModel):
     #: unlink, but it is checked against this user's tasks before it is stored,
     #: so one user cannot point a note at another user's work.
     task_id: uuid.UUID | None = None
+    #: The note this sticky was saved into, if any. Same rule as ``task_id``:
+    #: written by the server, echoed back by the client, and checked against
+    #: this user's own notes before it is stored.
+    note_id: uuid.UUID | None = None
 
     @field_validator("kind")
     @classmethod
@@ -60,6 +64,21 @@ class LinkedTask(BaseModel):
     project_name: str | None
     #: Minutes actually focused on this task, across every finished session.
     focused_minutes: int
+
+
+class LinkedNote(BaseModel):
+    """What a board needs to draw on a sticky that was saved into Notes.
+
+    Like :class:`LinkedTask`, this is a badge's worth of a note rather than the
+    note itself: the canvas shows that the thinking has a permanent home and
+    offers a way through to it.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    project_name: str | None
 
 
 class BoardSummary(BaseModel):
