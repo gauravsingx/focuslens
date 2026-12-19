@@ -153,60 +153,6 @@ export default function BoardCanvas() {
     onError: () => setSaving(false),
   })
 
-  const { startFocusOn, activeTaskId } = useFocus()
-
-  // A finished session changes focused minutes and often the task's status,
-  // so refresh the badges the moment the timer lets go of a task. Coming back
-  // to the board refetches too: TanStack Query revalidates on window focus.
-  const previousActive = useRef<string | null>(activeTaskId)
-  useEffect(() => {
-    if (previousActive.current && !activeTaskId) {
-      void queryClient.invalidateQueries({ queryKey: ['board-linked-tasks', boardId] })
-    }
-    previousActive.current = activeTaskId
-  }, [activeTaskId, boardId, queryClient])
-
-  const makeTask = useMutation({
-    mutationFn: (itemId: string) =>
-      apiRequest<LinkedTask>(`/boards/${boardId}/items/${itemId}/task`, { method: 'POST' }),
-    onSuccess: (task, itemId) => {
-      // The server wrote the link onto the board document; mirror it here so
-      // the badge appears at once instead of after the next refetch. This is
-      // not queued for save: the board on the server already has it.
-      setItems((current) =>
-        current.map((item) => (item.id === itemId ? { ...item, task_id: task.id } : item)),
-      )
-      void queryClient.invalidateQueries({ queryKey: ['board-linked-tasks', boardId] })
-      void queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      void queryClient.invalidateQueries({ queryKey: ['today'] })
-      // A #tag on the note can have created a project that the sidebar and
-      // the project pickers have never heard of.
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-    },
-  })
-
-  /** Save a sticky into Notes, where it can be written properly.
-   *
-   *  The other half of "Make task": that one is for work to do, this is for
-   *  thinking worth keeping. A sticky can be both, so this never clears the
-   *  task link, and the note it creates is a real note from then on.
-   */
-  const saveToNotes = useMutation({
-    mutationFn: (itemId: string) =>
-      apiRequest<LinkedNote>(`/boards/${boardId}/items/${itemId}/note`, { method: 'POST' }),
-    onSuccess: (note, itemId) => {
-      // Mirrored locally for the same reason as the task link: the server has
-      // already written it to the board, so this is not queued for save.
-      setItems((current) =>
-        current.map((item) => (item.id === itemId ? { ...item, note_id: note.id } : item)),
-      )
-      void queryClient.invalidateQueries({ queryKey: ['board-linked-notes', boardId] })
-      void queryClient.invalidateQueries({ queryKey: ['notes'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-    },
-  })
-
-
   // What the canvas holds right now, for the debounced save to read when it
   // finally fires. It must not send the snapshot it was handed: a link written
   // by the server in the meantime -- Make task, Save to Notes -- lands in state
@@ -225,6 +171,87 @@ export default function BoardCanvas() {
       save.mutate({ items: itemsRef.current })
     }, SAVE_AFTER_MS)
   }, [save])
+
+  /** Drop a save that has not been sent yet.
+   *
+   *  Used before asking the server to write a link. Selecting a sticky ends a
+   *  move gesture, which queues a save of the canvas as it was; left alone it
+   *  would fire while the link request is still in the air and send a document
+   *  that predates the link, putting the board straight back to how it was.
+   */
+  const cancelQueuedSave = useCallback(() => {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    saveTimer.current = null
+  }, [])
+
+  /** Mirror a link the server has just written onto the local canvas.
+   *
+   *  The board on the server already has it, but a save is queued anyway: a
+   *  PATCH that was already in flight when the link was written would have
+   *  overwritten it, and this puts it back.
+   */
+  const recordLink = useCallback(
+    (itemId: string, field: 'task_id' | 'note_id', id: string) => {
+      setItems((current) => {
+        const next = current.map((item) =>
+          item.id === itemId ? { ...item, [field]: id } : item,
+        )
+        itemsRef.current = next
+        return next
+      })
+      queueSave()
+    },
+    [queueSave],
+  )
+
+  const { startFocusOn, activeTaskId } = useFocus()
+
+  // A finished session changes focused minutes and often the task's status,
+  // so refresh the badges the moment the timer lets go of a task. Coming back
+  // to the board refetches too: TanStack Query revalidates on window focus.
+  const previousActive = useRef<string | null>(activeTaskId)
+  useEffect(() => {
+    if (previousActive.current && !activeTaskId) {
+      void queryClient.invalidateQueries({ queryKey: ['board-linked-tasks', boardId] })
+    }
+    previousActive.current = activeTaskId
+  }, [activeTaskId, boardId, queryClient])
+
+  const makeTask = useMutation({
+    mutationFn: (itemId: string) =>
+      apiRequest<LinkedTask>(`/boards/${boardId}/items/${itemId}/task`, { method: 'POST' }),
+    onMutate: cancelQueuedSave,
+    onSuccess: (task, itemId) => {
+      // The server wrote the link onto the board document; mirror it here so
+      // the badge appears at once instead of after the next refetch.
+      recordLink(itemId, 'task_id', task.id)
+      void queryClient.invalidateQueries({ queryKey: ['board-linked-tasks', boardId] })
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      void queryClient.invalidateQueries({ queryKey: ['today'] })
+      // A #tag on the note can have created a project that the sidebar and
+      // the project pickers have never heard of.
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    },
+  })
+
+  /** Save a sticky into Notes, where it can be written properly.
+   *
+   *  The other half of "Make task": that one is for work to do, this is for
+   *  thinking worth keeping. A sticky can be both, so this never clears the
+   *  task link, and the note it creates is a real note from then on.
+   */
+  const saveToNotes = useMutation({
+    mutationFn: (itemId: string) =>
+      apiRequest<LinkedNote>(`/boards/${boardId}/items/${itemId}/note`, { method: 'POST' }),
+    onMutate: cancelQueuedSave,
+    onSuccess: (note, itemId) => {
+      recordLink(itemId, 'note_id', note.id)
+      void queryClient.invalidateQueries({ queryKey: ['board-linked-notes', boardId] })
+      void queryClient.invalidateQueries({ queryKey: ['notes'] })
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    },
+  })
+
 
   useEffect(() => {
     return () => {
