@@ -232,3 +232,82 @@ def test_an_unknown_font_is_refused(client: TestClient, auth_headers) -> None:
         "/api/notes", json={"title": "Nope", "font": "comic"}, headers=auth_headers
     )
     assert refused.status_code == 422
+
+
+def test_a_notes_stickies_round_trip(client: TestClient, auth_headers) -> None:
+    note = client.post("/api/notes", json={"title": "Board dump"}, headers=auth_headers).json()
+    items = [
+        {"id": "s1", "x": 24, "y": 24, "width": 240, "height": 170,
+         "text": "Move me", "color": "mint", "font": "marker", "z": 1},
+        {"id": "s2", "x": 300, "y": 90, "width": 200, "height": 140,
+         "text": "And me", "color": "sky", "font": "serif", "z": 2},
+    ]
+    saved = client.patch(
+        f"/api/notes/{note['id']}", json={"items": items}, headers=auth_headers
+    )
+    assert saved.status_code == 200
+    assert saved.json()["items"] == items, "position, size, colour and face all stay"
+
+
+def test_a_sticky_can_be_moved_and_resized_in_a_note(client: TestClient, auth_headers) -> None:
+    note = client.post("/api/notes", json={"title": "Move"}, headers=auth_headers).json()
+    client.patch(
+        f"/api/notes/{note['id']}",
+        json={"items": [{"id": "s1", "x": 0, "y": 0, "width": 240, "height": 170,
+                         "text": "Here", "color": "butter", "font": "sans", "z": 1}]},
+        headers=auth_headers,
+    )
+    moved = client.patch(
+        f"/api/notes/{note['id']}",
+        json={"items": [{"id": "s1", "x": 420, "y": 260, "width": 320, "height": 240,
+                         "text": "Here", "color": "butter", "font": "sans", "z": 1}]},
+        headers=auth_headers,
+    ).json()
+    assert (moved["items"][0]["x"], moved["items"][0]["y"]) == (420, 260)
+    assert (moved["items"][0]["width"], moved["items"][0]["height"]) == (320, 240)
+
+
+def test_a_note_made_only_of_stickies_is_allowed(client: TestClient, auth_headers) -> None:
+    """Clearing the words off a note that still has stickies on it is fine."""
+    note = client.post("/api/notes", json={"title": "Pinboard"}, headers=auth_headers).json()
+    client.patch(
+        f"/api/notes/{note['id']}",
+        json={"items": [{"id": "s1", "x": 0, "y": 0, "width": 240, "height": 170,
+                         "text": "Only this", "color": "butter", "font": "sans", "z": 1}]},
+        headers=auth_headers,
+    )
+    emptied = client.patch(
+        f"/api/notes/{note['id']}", json={"title": "", "body": ""}, headers=auth_headers
+    )
+    assert emptied.status_code == 200
+
+
+def test_a_sticky_cannot_be_dropped_outside_the_allowed_size(
+    client: TestClient, auth_headers
+) -> None:
+    note = client.post("/api/notes", json={"title": "Limits"}, headers=auth_headers).json()
+    refused = client.patch(
+        f"/api/notes/{note['id']}",
+        json={"items": [{"id": "s1", "x": 0, "y": 0, "width": 4, "height": 170,
+                         "text": "Too small", "color": "butter", "font": "sans", "z": 1}]},
+        headers=auth_headers,
+    )
+    assert refused.status_code == 422
+
+
+def test_another_user_cannot_pin_stickies_to_your_note(client: TestClient, auth_headers) -> None:
+    note = client.post("/api/notes", json={"title": "Mine"}, headers=auth_headers).json()
+    client.post(
+        "/api/auth/signup",
+        json={"email": "pinner@example.com", "password": "pinpass123", "name": "P"},
+    )
+    token = client.post(
+        "/api/auth/login", json={"email": "pinner@example.com", "password": "pinpass123"}
+    ).json()["access_token"]
+    refused = client.patch(
+        f"/api/notes/{note['id']}",
+        json={"items": [{"id": "s1", "x": 0, "y": 0, "width": 240, "height": 170,
+                         "text": "Theirs", "color": "butter", "font": "sans", "z": 1}]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert refused.status_code == 404

@@ -289,6 +289,32 @@ def make_task_from_item(
     return _as_linked(task, {})
 
 
+#: Each sticky lands a little down and across from the one before, like windows
+#: on a desk, so a second one does not hide the first.
+CASCADE_STEP = 28
+
+
+def _as_note_item(item: dict, index: int) -> dict:
+    """The board sticky, as a sticky on a note.
+
+    Everything that makes it look like itself comes across -- the text, the
+    colour, the typeface, the size it was given. Only the position is new,
+    because a note is not the board it came from.
+    """
+    offset = (index % 6) * CASCADE_STEP
+    return {
+        "id": f"s{uuid.uuid4().hex[:12]}",
+        "x": 24 + offset,
+        "y": 24 + offset,
+        "width": float(item.get("width") or 240),
+        "height": float(item.get("height") or 170),
+        "text": item.get("text", ""),
+        "color": item.get("color") or "butter",
+        "font": item.get("font") or "sans",
+        "z": index + 1,
+    }
+
+
 def _as_linked_note(note: Note) -> LinkedNote:
     return LinkedNote(
         id=note.id,
@@ -372,9 +398,7 @@ def send_item_to_notes(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="That note was not found."
             )
-        # A blank line between, so the sticky reads as its own paragraph and
-        # whatever was already written keeps its shape.
-        target.body = f"{target.body.rstrip()}\n\n{raw}" if target.body.strip() else raw
+        target.items = [*target.items, _as_note_item(item, len(target.items))]
         target.updated_at = func.now()
         items[index]["note_id"] = str(target.id)
         board.items = items
@@ -393,12 +417,9 @@ def send_item_to_notes(
         if existing is not None:
             return _as_linked_note(existing)
 
-    # The first line names the note and the rest becomes its body, which is how
-    # people already write a sticky: a heading, then the thinking under it.
-    # Only that first line goes through the parser, to pull out a #project tag
-    # and leave a clean title -- the body is the user's own prose and is copied
-    # across untouched, because a note is somewhere to keep words.
-    first_line, _, rest = raw.partition("\n")
+    # Only the first line goes through the parser, to pull out a #project tag
+    # and leave a clean title for the list.
+    first_line = raw.partition("\n")[0]
     parsed = parse_quick_add(
         first_line.strip(), today=today_for_user(current_user.timezone)
     )
@@ -408,12 +429,13 @@ def send_item_to_notes(
             detail="Write something on the note first -- its text becomes the note.",
         )
 
-    if len(parsed.title) <= TITLE_LIMIT:
-        title, body = parsed.title, rest.strip()
-    else:
-        # A first line too long to be a title stays in the body as well, so
-        # that nothing a user wrote is lost on the way across.
-        title, body = parsed.title[: TITLE_LIMIT - 1].rstrip() + "\u2026", raw
+    # The first line names the note so it can be found in the list; the sticky
+    # itself keeps every word, so a long first line is only shortened here.
+    title = (
+        parsed.title
+        if len(parsed.title) <= TITLE_LIMIT
+        else parsed.title[: TITLE_LIMIT - 1].rstrip() + "\u2026"
+    )
 
     project_id = (
         find_or_create_project(parsed.project_name, current_user.id, db).id
@@ -425,7 +447,11 @@ def send_item_to_notes(
         user_id=current_user.id,
         project_id=project_id,
         title=title,
-        body=body,
+        body="",
+        # The sticky arrives as a sticky, not as prose: the square, its colour,
+        # its typeface and its size all come across, and the body is left empty
+        # for whatever gets written around it.
+        items=[_as_note_item(item, 0)],
     )
     db.add(note)
     db.flush()

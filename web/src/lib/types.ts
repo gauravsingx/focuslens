@@ -27,6 +27,20 @@ export interface Project {
   archived: boolean
 }
 
+/** A sticky note pinned onto a note: the same square that was on the board,
+ *  with its own place and size inside the note's surface. */
+export interface NoteItem {
+  id: string
+  x: number
+  y: number
+  width: number
+  height: number
+  text: string
+  color: string
+  font: string
+  z: number
+}
+
 export interface Note {
   id: string
   title: string
@@ -34,6 +48,8 @@ export interface Note {
   pinned: boolean
   /** A key from fonts.ts; unknown values fall back to 'sans'. */
   font: string
+  /** Sticky notes pinned onto this note. */
+  items: NoteItem[]
   /** A key from noteThemes.ts; unknown values fall back to 'plain'. */
   theme: string
   created_at: string

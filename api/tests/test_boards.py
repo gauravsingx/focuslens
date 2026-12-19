@@ -349,9 +349,12 @@ def test_a_sticky_becomes_a_note_with_its_first_line_as_the_title(
     assert note["project_name"] == "Study", "and files the note"
 
     full = _fetch_note(client, auth_headers, note["id"])
-    assert full["body"] == "The lock waits on the index.\nTry CONCURRENTLY.", (
-        "the body is copied across verbatim"
-    )
+    assert len(full["items"]) == 1, "the sticky came across as a sticky"
+    sticky = full["items"][0]
+    assert sticky["text"] == (
+        "Why the migration stalled #Study\nThe lock waits on the index.\nTry CONCURRENTLY."
+    ), "every word of it, exactly as written"
+    assert full["body"] == "", "nothing was poured into the prose"
 
 
 def test_a_one_line_sticky_makes_a_note_with_no_body(client, auth_headers) -> None:
@@ -361,7 +364,9 @@ def test_a_one_line_sticky_makes_a_note_with_no_body(client, auth_headers) -> No
     ).json()
     assert note["title"] == "Ask Dana about the index"
     assert note["project_name"] is None
-    assert _fetch_note(client, auth_headers, note["id"])["body"] == ""
+    full = _fetch_note(client, auth_headers, note["id"])
+    assert full["body"] == ""
+    assert [i["text"] for i in full["items"]] == ["Ask Dana about the index"]
 
 
 def test_the_board_remembers_which_note_a_sticky_became(client, auth_headers) -> None:
@@ -490,21 +495,34 @@ def test_a_sticky_is_appended_to_the_note_you_choose(client, auth_headers) -> No
     assert sent.json()["id"] == target["id"], "no new note was made"
 
     after = _fetch_note(client, auth_headers, target["id"])
-    assert after["body"] == "Monday: read chapter 3.\n\nThe lock waits on the index.", (
-        "the sticky joins what was already written, as its own paragraph"
-    )
+    assert after["body"] == "Monday: read chapter 3.", "the writing there is untouched"
+    assert [i["text"] for i in after["items"]] == ["The lock waits on the index."]
     assert len(client.get("/api/notes", headers=auth_headers).json()) == 1
 
 
-def test_sending_to_an_empty_note_does_not_leave_a_blank_line(client, auth_headers) -> None:
+def test_the_sticky_keeps_its_look_when_it_lands(client, auth_headers) -> None:
+    """The square comes across, not just the words in it."""
     target = client.post("/api/notes", json={"title": "Empty"}, headers=auth_headers).json()
-    board = _board_with_note(client, auth_headers, "First thought")
+    board = _new_board(client, auth_headers)
+    client.patch(
+        f"/api/boards/{board['id']}",
+        json={
+            "items": [
+                _item(id="n1", text="First thought", color="mint", font="marker",
+                      width=300, height=210)
+            ]
+        },
+        headers=auth_headers,
+    )
     client.post(
         f"/api/boards/{board['id']}/items/n1/note",
         json={"note_id": target["id"]},
         headers=auth_headers,
     )
-    assert _fetch_note(client, auth_headers, target["id"])["body"] == "First thought"
+    sticky = _fetch_note(client, auth_headers, target["id"])["items"][0]
+    assert sticky["color"] == "mint"
+    assert sticky["font"] == "marker"
+    assert (sticky["width"], sticky["height"]) == (300, 210)
 
 
 def test_the_board_records_which_note_a_sticky_was_sent_to(client, auth_headers) -> None:
@@ -535,7 +553,7 @@ def test_a_sticky_cannot_be_sent_into_another_users_note(client, auth_headers) -
     assert _fetch_note(client, theirs, their_note["id"])["body"] == "Mine", "untouched"
 
 
-def test_sending_twice_appends_twice(client, auth_headers) -> None:
+def test_sending_twice_pins_two_stickies(client, auth_headers) -> None:
     """Unlike making a new note, sending into one is a deliberate act each time."""
     target = client.post("/api/notes", json={"title": "Log"}, headers=auth_headers).json()
     board = _board_with_note(client, auth_headers, "Same thought")
@@ -545,8 +563,11 @@ def test_sending_twice_appends_twice(client, auth_headers) -> None:
             json={"note_id": target["id"]},
             headers=auth_headers,
         )
-    assert _fetch_note(client, auth_headers, target["id"])["body"] == (
-        "Same thought\n\nSame thought"
+    items = _fetch_note(client, auth_headers, target["id"])["items"]
+    assert [i["text"] for i in items] == ["Same thought", "Same thought"]
+    assert items[0]["id"] != items[1]["id"], "each is its own sticky"
+    assert (items[0]["x"], items[0]["y"]) != (items[1]["x"], items[1]["y"]), (
+        "the second lands clear of the first"
     )
 
 

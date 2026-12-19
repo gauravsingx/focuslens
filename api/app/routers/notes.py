@@ -107,10 +107,10 @@ def update_note(
     for field, value in changes.items():
         setattr(note, field, value)
 
-    if not note.title and not note.body:
+    if not note.title and not note.body and not note.items:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="A note needs a title or some text.",
+            detail="A note needs a title, some text, or a sticky note.",
         )
 
     # The list is ordered by this, so an edit moves the note to the top.

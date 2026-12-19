@@ -208,6 +208,11 @@ class Note(Base):
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
     pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     theme: Mapped[str] = mapped_column(String(16), nullable=False, server_default="plain")
+    #: Sticky notes pinned onto this note, each with its own place, size and
+    #: colour. A document rather than a table: they are part of the note the
+    #: way a paragraph is, never queried across notes, and always read and
+    #: written whole.
+    items: Mapped[list] = mapped_column(JSONB, nullable=False, server_default="[]")
     #: A key from :data:`FONTS`. Notes written before this existed read "sans".
     font: Mapped[str] = mapped_column(String(16), nullable=False, server_default="sans")
     created_at: Mapped[datetime] = mapped_column(

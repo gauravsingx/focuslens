@@ -15,18 +15,22 @@ import { useSearchParams } from 'react-router-dom'
 import { Check, Palette, Pin, PinOff, Plus, Search, Trash2, X } from 'lucide-react'
 
 import { ProjectDot } from '@/components/Chips'
+import { NoteStickies } from '@/components/NoteStickies'
 import { apiRequest } from '@/lib/api'
 import { FONTS, fontScale, fontStack } from '@/lib/fonts'
 import { useAuth } from '@/lib/auth'
 import { NOTE_THEMES, noteTheme } from '@/lib/noteThemes'
-import type { Note, Project } from '@/lib/types'
+import type { Note, NoteItem, Project } from '@/lib/types'
 
 const SAVE_AFTER_MS = 700
 /** The value the project filter uses for "notes with no project". */
 const UNFILED = 'none'
 
 function previewOf(note: Note): string {
-  const text = note.body.replace(/\s+/g, ' ').trim()
+  // A note can be nothing but stickies, in which case the words on them are
+  // the only thing there is to show in the list.
+  const source = note.body.trim() || note.items.map((item) => item.text).join(' · ')
+  const text = source.replace(/\s+/g, ' ').trim()
   return text.length > 90 ? `${text.slice(0, 90)}…` : text
 }
 
@@ -56,6 +60,10 @@ export default function Notes() {
   // The note a delete has been asked for but not yet confirmed. Deleting
   // writing cannot be undone, and both ways in are one small button.
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  // The stickies pinned to the open note, held locally so a drag is smooth
+  // and only the settled position is sent.
+  const [stickies, setStickies] = useState<NoteItem[]>([])
+  const stickyTimer = useRef<number | null>(null)
   const saveTimer = useRef<number | null>(null)
 
   // '' = every note, UNFILED = notes with no project, otherwise a project id.
@@ -121,6 +129,7 @@ export default function Notes() {
   // Load the selected note into the draft the editor works on.
   useEffect(() => {
     setDraft(selected ? { title: selected.title, body: selected.body } : null)
+    setStickies(selected?.items ?? [])
     setThemeOpen(false)
   }, [selected?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -169,6 +178,25 @@ export default function Notes() {
     },
   })
 
+  /** Queue a save of the stickies, replacing any save already waiting.
+   *
+   *  Separate from the text save on purpose: a drag fires dozens of times a
+   *  second and must not keep pushing the words back down the queue.
+   */
+  const queueStickies = useCallback(
+    (next: NoteItem[]) => {
+      setStickies(next)
+      if (!selected) return
+      setSaving(true)
+      if (stickyTimer.current) window.clearTimeout(stickyTimer.current)
+      const id = selected.id
+      stickyTimer.current = window.setTimeout(() => {
+        patch.mutate({ id, changes: { items: next } })
+      }, 600)
+    },
+    [patch, selected],
+  )
+
   /** Queue a save of the text fields, replacing any save already waiting. */
   function queueSave(next: { title: string; body: string }) {
     if (!selected) return
@@ -193,6 +221,7 @@ export default function Notes() {
   // Don't leave an edit unsaved if the component goes away.
   useEffect(() => {
     return () => {
+      if (stickyTimer.current) window.clearTimeout(stickyTimer.current)
       if (saveTimer.current) window.clearTimeout(saveTimer.current)
     }
   }, [])
@@ -568,8 +597,12 @@ export default function Notes() {
               </div>
             )}
 
+            {/* The writing area and the stickies share one box: the text sits
+                in the flow and the stickies float over it, so a sticky can be
+                put anywhere on the note without pushing the words around. */}
+            <div className="relative mt-4 flex min-h-[420px] flex-1 flex-col">
             <textarea
-              className="mt-4 min-h-[420px] w-full flex-1 resize-none border-0 bg-transparent p-0
+              className="min-h-[420px] w-full flex-1 resize-none border-0 bg-transparent p-0
                          text-[15px] leading-relaxed outline-none"
               style={{
                 color: theme.ink,
@@ -585,8 +618,14 @@ export default function Notes() {
               onChange={(event) => queueSave({ ...draft, body: event.target.value })}
             />
 
+              <NoteStickies items={stickies} onChange={queueStickies} />
+            </div>
+
             <p className="mt-3 text-right text-xs" style={{ color: theme.inkMuted }}>
               {countWords(draft.body)} {countWords(draft.body) === 1 ? 'word' : 'words'}
+              {stickies.length > 0 && (
+                <> · {stickies.length} {stickies.length === 1 ? 'sticky' : 'stickies'}</>
+              )}
             </p>
           </div>
         ) : (
